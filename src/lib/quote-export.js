@@ -74,8 +74,10 @@ function conflictingTaxSentence(sentence, treatment) {
   const text = sentence.toLowerCase();
   const taxWord = /\bvat\b|\biva\b|tax(?:es)?\b|impuesto|增值税|含税|加税|未税/.test(text);
   if (!taxWord) return false;
-  const foreignScope = /\borigin\b|\bforeign\b|\bchina\b|fuera de m[ée]xico|origen|境外|起运|中国|国外/.test(text);
-  const mexicoScope = /mexic|m[ée]xico|墨西哥/.test(text);
+  // Mentioning Mexico in "outside Mexico" does not make it a Mexican charge.
+  const scope = text.replace(/outside (?:of )?mexico|fuera de m[ée]xico|墨西哥(?:境外|以外)/g, " foreign ");
+  const foreignScope = /\borigin\b|\bforeign\b|\bchina\b|origen|境外|起运|中国|国外/.test(scope);
+  const mexicoScope = /mexic|m[ée]xico|墨西哥/.test(scope);
   if (treatment === "mexico_included" && foreignScope && !mexicoScope) return false;
   // Insurance/freight conditions are not blanket tax policy. In particular,
   // a price that excludes insurance plus a later insurance VAT condition must
@@ -84,11 +86,11 @@ function conflictingTaxSentence(sentence, treatment) {
   if (businessCondition) return false;
   const generalPrices = /(?:all|above|these|quoted|entered|our|the)\s+prices|prices\s+(?:are|include|exclude)|上述价格|本报价|所有价格|报价.*(?:含税|加税)|precios|tarifas/.test(text);
   const taxSubject = /^\s*(?:(?:a|an|the)\s+)?(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax(?:es)?|impuestos|增值税|税费|开票|结算|另加)/.test(text);
-  const currencyPrice = /(?:mxn|usd|比索|美金).*(?:price|价|vat|iva|税)/.test(text);
+  const currencyPrice = /(?:mxn|usd|cny|rmb|比索|美金|人民币).*(?:price|价|vat|iva|税)/.test(text);
   if (!generalPrices && !taxSubject && !mexicoScope && !currencyPrice) return false;
-  const negative = /(?:exclud\w*|exclusive\s+of|not\s+includ\w*|no\s+incluy\w*|sin)\s+(?:(?:applicable|local|mexican|any|all|el|los)\s+)*(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax\w*|impuesto\w*)|(?:vat|iva|tax\w*)\s+(?:is|are)?\s*not\s+included|不含(?:适用的?|墨西哥)?(?:增值)?税|未含(?:增值)?税|未税/.test(text);
-  const positiveText = text.replace(/(?:does\s+not|do\s+not|not|no)\s+includ\w*/g, "");
-  const positive = /\binclud(?:e|es|ed|ing)\s+(?:(?:applicable|local|mexican|any|all|el|los)\s+)*(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax\w*|impuesto\w*)|\bcon\s+(?:iva|impuesto)|已含(?:适用的?|墨西哥)?(?:增值)?税|包含.*税/.test(positiveText);
+  const negative = /(?:exclud\w*|excluy\w*|exclusive\s+of|not\s+includ\w*|no\s+incluy\w*|sin)\s+(?:(?:applicable|local|mexican|any|all|el|los)\s+)*(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax\w*|impuesto\w*)|(?:vat|iva|tax\w*)\s+(?:is|are)?\s*not\s+included|不含(?:适用的?|墨西哥)?(?:增值)?税|未含(?:增值)?税|未税/.test(text);
+  const positiveText = text.replace(/(?:does\s+not|do\s+not|not|no)\s+inclu[dy]\w*/g, "");
+  const positive = /\b(?:includ(?:e|es|ed|ing)|incluyen?)\s+(?:(?:applicable|local|mexican|any|all|el|los)\s+)*(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax\w*|impuesto\w*)|\bcon\s+(?:iva|impuesto)|已含(?:适用的?|墨西哥)?(?:增值)?税|包含.*税/.test(positiveText);
   const added = /(?:vat|iva|tax\w*).{0,25}\b(?:added|additional|charged)\b|\b(?:added|additional)\b.{0,25}(?:vat|iva|tax\w*)|另加|另收/.test(text);
   if (treatment === "mexico_included") return negative || added || (positive && !mexicoScope);
   if (treatment === "included") return negative || added;

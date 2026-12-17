@@ -61,6 +61,7 @@ const {
 const { ensureArray, parseWholeNumber } = require("./rule-engine");
 const { parseCargoPricing, parseCargoPricingByType, cargoCalculation, buildCargoChargeRows, activeQuoteRows, historicalQuoteCargoType } = require("./quote-workflow");
 const { normalizeCargoPricingRules, QUOTE_CURRENCIES } = require("./quote-config");
+const { requiresQuoteCurrency } = require("../../public/quote-charge-pricing");
 const { normalizeQuoteType, normalizeRateCardsByType, parseRateCardsByType, createDefaultRateCard, buildRateCardView } = require("../../public/quote-rate-card");
 const {
   formatTerminalMixSummary,
@@ -874,7 +875,7 @@ function parseQuoteLineItems(body = {}) {
       percentageRate: cell("li_percentageRate", index),
       cargoValue: cell("li_cargoValue", index),
       pricingErrors: parsePricingErrors(cell("li_pricingErrors", index)),
-      currency: cell("li_currency", index),
+      currency: QUOTE_CURRENCIES.includes(cell("li_currency", index)) ? cell("li_currency", index) : "",
       remark: cell("li_remark", index),
       isAtCost: String(cell("li_atCost", index)) === "1",
       source: ["calc", "manual", "atcost"].includes(cell("li_source", index)) ? cell("li_source", index) : "manual",
@@ -973,7 +974,12 @@ function assembleQuoteView(quoteModule, formData, shippingData) {
     taxTreatment: formData.header.taxTreatment || "unspecified",
     includeStamp: formData.header.includeStamp === true,
     pendingPercentage: totals.rows.some((row) => row.included !== false && row.chargeKind !== "contingent" && row.priceType === "percentage" && row.pricingStatus === "pending"),
-    pricingErrors: totals.rows.filter((row) => row.included !== false).flatMap((row) => (row.pricingErrors || []).map((error) => `${row.id}:${error}`)),
+    // Recompute currency errors on each preview/export. They are not stored
+    // with parse failures and disappear immediately after choosing a currency.
+    pricingErrors: [
+      ...totals.rows.filter((row) => row.included !== false).flatMap((row) => (row.pricingErrors || []).map((error) => `${row.id}:${error}`)),
+      ...totals.rows.filter(requiresQuoteCurrency).map((row) => `${row.id}:currency:required`),
+    ],
     namingErrors: validateQuoteNaming(formData.header),
     rows: totals.rows,
     editableRows: computeQuoteTotals(formData.lineItems).rows.map((row, index) => ({

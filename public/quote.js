@@ -297,18 +297,23 @@
     const rangeEditor = row.querySelector('[data-quote-range-edit]');
     // A conflicting stored range remains editable so it can be corrected explicitly.
     if (rangeEditor) rangeEditor.hidden = !maxField.value.trim() && document.activeElement !== maxField;
-    const charge = window.QuoteChargePricing?.calculateCharge({
+    const chargeInput = {
+      currency: val(row, 'li_currency[]'), included, chargeKind: val(row, 'li_chargeKind[]'),
       priceType: val(row, 'li_priceType[]') || 'amount',
       percentageRate: val(row, 'li_percentageRate[]'), cargoValue: val(row, 'li_cargoValue[]'),
       unit: val(row, 'li_unit[]'), unitPrice: val(row, 'li_unitPrice[]'),
       unitPriceMax: val(row, 'li_unitPriceMax[]'), isAtCost: atCost, pricingErrors: retainedErrors,
-    });
+    };
+    const charge = window.QuoteChargePricing?.calculateCharge(chargeInput);
+    const needsCurrency = !row.hidden && !isLongTerm() && window.QuoteChargePricing?.requiresQuoteCurrency?.(chargeInput);
+    row.querySelector('[data-quote-currency]').setAttribute('aria-invalid', String(!!needsCurrency));
     const status = row.querySelector('[data-quote-fee-status]');
-    row.dataset.pricingStatus = charge?.status || 'invalid';
+    row.dataset.pricingStatus = needsCurrency ? 'invalid' : (charge?.status || 'invalid');
     if (status) {
-      status.hidden = charge?.status !== 'invalid' && !(percentage && charge?.status === 'pending');
-      status.textContent = charge?.status === 'invalid' ? labels.feeInvalid : labels.feePending;
+      status.hidden = !needsCurrency && charge?.status !== 'invalid' && !(percentage && charge?.status === 'pending');
+      status.textContent = needsCurrency ? labels.currencyRequired : charge?.status === 'invalid' ? labels.feeInvalid : labels.feePending;
     }
+    if (needsCurrency) { cell.textContent = '—'; return null; }
     if (!charge || charge.status === 'invalid' || charge.status === 'pending') {
       cell.textContent = percentage && charge?.status === 'pending' ? labels.feePending : '—';
       return null;
@@ -339,7 +344,8 @@
     const indicative = form.querySelector('[data-quote-indicative]');
     // This conversion is server-rendered. Do not show an old FX total after
     // local edits change its underlying amounts.
-    if (indicative) indicative.hidden = subtotalBasis !== initialSubtotalBasis ||
+    if (indicative) indicative.hidden = !!form.querySelector('[data-quote-currency][aria-invalid="true"]') ||
+      subtotalBasis !== initialSubtotalBasis ||
       Object.keys(subtotals).some((currency) => !['MXN', 'USD'].includes(currency));
     refreshTemplateChoices();
     quoteCurrencies.forEach((currency) => {
@@ -396,15 +402,17 @@
   function codeChoices(row) {
     const kind = val(row, 'li_chargeKind[]');
     const configured = (settings.templates || [])
-      .filter((t) => t.code && templateApplies(t, kind))
-      .map((t) => ({ code: t.code, zh: t.conceptZh, en: t.conceptEn, es: t.conceptEs, category: t.category }));
-    const overrides = new Set(configured.map((fee) => fold(fee.code)));
+      .filter((t) => templateApplies(t, kind))
+      .map((t) => ({ code: (t.code || '').trim(), zh: t.conceptZh, en: t.conceptEn, es: t.conceptEs, category: t.category }));
+    const overrides = new Set(configured.map((fee) => fold(fee.code)).filter(Boolean));
     return [...configured, ...feeCodes.filter((fee) => !overrides.has(fold(fee.code)))];
   }
 
   function applyCode(row, fee) {
     // This is a code/name lookup, not a replacement of the quoted terms.
     const input = byName(row, 'li_code[]');
+    // Choosing an uncoded template clears any former, unrelated code. Never
+    // substitute a template ID, a translated name or the search text.
     input.value = fee.code;
     input.dataset.originalCode = fee.code;
     const category = byName(row, 'li_category[]');
@@ -448,6 +456,7 @@
     const query = fold(input.value);
     const terms = query.split(/\s+/);
     const matches = search.options.filter((fee) => {
+      if (!query && !fee.code) return false;
       const text = fold([fee.code, fee.en, fee.zh, fee.es, fee.description].join(' '));
       return terms.every((word) => text.includes(word));
     });
@@ -463,12 +472,14 @@
       option.dataset.quoteCodeIndex = index;
       option.setAttribute('role', 'option');
       const code = document.createElement('strong');
-      code.textContent = fee.code;
+      code.textContent = fee.code || (labels.uiLang === 'zh' ? '未设代码' : 'Sin código');
       const title = document.createElement('span');
       const names = [...new Set([fee[labels.uiLang], fee.en || fee.description, fee.zh, fee.es].filter(Boolean))];
       title.textContent = names.shift() || '';
       const info = document.createElement('small');
-      info.textContent = [...names, fee.category].filter(Boolean).join(' / ');
+      const clearsCode = !fee.code && input.dataset.originalCode?.trim()
+        ? (labels.uiLang === 'zh' ? '选择后清空原代码' : 'Se quitará el código anterior') : '';
+      info.textContent = [...names, fee.category, clearsCode].filter(Boolean).join(' / ');
       title.append(info);
       option.append(code, title);
       codeList.append(option);
@@ -540,7 +551,7 @@
       if (event.target.matches('[data-quote-atcost-toggle]')) byName(row, 'li_atCost[]').value = event.target.checked ? '1' : '0';
       if (event.target.matches('[data-quote-included-toggle]')) byName(row, 'li_included[]').value = event.target.checked ? '1' : '0';
       if (event.target.name === 'li_category[]') byName(row, 'li_currency[]').value = currencyDefault(event.target.value);
-      if (event.target.matches('[data-quote-code]')) {
+      if (event.target.matches('[data-quote-code]') && event.target.value.trim()) {
         const matches = codeChoices(row).filter((fee) => fold(fee.code) === fold(event.target.value));
         if (matches.length === 1) applyCode(row, matches[0]);
       }

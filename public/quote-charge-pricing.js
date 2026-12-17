@@ -8,6 +8,15 @@
   const present = (value) => value != null && !(typeof value === "string" && !value.trim());
   const unique = (values) => [...new Set(values)];
 
+  // Check only active single-quote rows. Contingent fees print even though
+  // they do not contribute to the subtotal. A rate alone is not money.
+  function requiresQuoteCurrency(row = {}) {
+    if (row.chargeKind !== "contingent" && row.included === false) return false;
+    if (row.isAtCost === true || String(row.unitPrice ?? "").trim().toUpperCase() === "AT COST") return false;
+    const amount = row.priceType === "percentage" ? row.cargoValue : row.unitPrice;
+    return present(amount) && !["USD", "MXN", "CNY"].includes(row.currency);
+  }
+
   function parseNonnegative(value, field, errors) {
     if (!present(value)) return null;
     if ((typeof value !== "number" && typeof value !== "string") ||
@@ -82,5 +91,5 @@
     return result;
   }
 
-  return { normalizeChargePricing, calculateCharge, formatRate };
+  return { normalizeChargePricing, calculateCharge, formatRate, requiresQuoteCurrency };
 });

@@ -21,3 +21,9 @@ Use synthetic isolated JSON storage with external services disabled. Verify norm
 - A browser run verified address selection and editing, code lookup, translation controls, currency subtotals and draft reopening with synthetic data.
 - Inspected the exported two-page single quote and four-page long-term quote. Each stamped export has one stamp beside the final notes. A separate unpriced FCL sample shows 1 × 20GP and 2 × 40HQ.
 - The address list is shared across users of the quotation settings. No customer addresses were imported. Production storage and deployment were outside this local run.
+
+## Follow-up verification on 2026-12-17
+The follow-up authorizes a feature branch push after verification. Keep main and draft #54 untouched.
+- Added checks for uncoded fee lookup, missing translations, archived insurance selections, and CNY tax wording in English, Chinese and Spanish.
+- An explicitly cleared currency stays empty in a draft. The editor prompts for it and the server rejects PDF export of an active priced fee with a missing currency. The operator can correct the row without losing its price.
+- Repeated the 39 suites with these checks, exercised the browser flows, and inspected the two-page PDF with synthetic data. No production writes or deployment.

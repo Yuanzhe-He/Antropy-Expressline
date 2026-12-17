@@ -15,6 +15,7 @@ const { saveModule } = require("../lib/store");
 const {
   pullCalculatorValues,
   loadFeeCodes,
+  quoteNotesForHeader,
   QUOTE_CARGO_TYPE_OPTIONS,
 } = require("../lib/quote");
 const { renderQuotePdf } = require("../lib/quote-pdf");
@@ -157,7 +158,7 @@ function register(app, ctx) {
         salesCode: draft.header.salesCode || "",
         revision: draft.header.revision || 1,
         noteIds: draft.header.notesSelectionExplicit || draft.noteIds?.length
-          ? draft.noteIds : (quoteModule.notes || []).map((note) => note.id),
+          ? draft.noteIds : quoteNotesForHeader(quoteModule.notes, draft.header).map((note) => note.id),
         pullInputs: {},
       } : buildQuoteFormData(quoteModule, {});
       return renderQuoteWorkbench(req, res, {
@@ -415,6 +416,10 @@ function register(app, ctx) {
         selectorData: buildQuoteSelectorData(shippingData), feeCodes: loadFeeCodes() });
     }
 
+    if (quoteView.pricingErrors.some((error) => error.endsWith(":currency:required"))) {
+      return quoteError(req, res, quoteModule, formData, shippingData,
+        req.language === "es" ? "Selecciona una moneda para cada cargo con importe antes de exportar el PDF." : "有费用已填金额但未选币种，请补齐币种后再导出 PDF。");
+    }
     if (quoteView.pricingErrors.length) return quoteError(req, res, quoteModule, formData, shippingData,
       req.language === "es" ? "Revisa los porcentajes, valores de mercancía y tipos de precio. Un porcentaje no puede combinarse con AT COST o un rango." : "请检查费率、货值及计价方式；百分比不能同时使用 AT COST 或金额区间，负数及无效输入不能导出。");
 

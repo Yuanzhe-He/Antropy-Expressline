@@ -11,7 +11,7 @@ Object.assign(process.env, { DATA_DIR: tmp, STORAGE_DRIVER: "json", SKIP_FX_REFR
 fs.writeFileSync(path.join(tmp, "shipping-lines.json"), '{"modules":{}}');
 const { createApp } = require("../src/server");
 const { BoundedSessionStore } = require("../src/lib/bounded-session-store");
-const { getShippingData, normalizeShippingData } = require("../src/lib/store");
+const { getShippingData, normalizeShippingData, saveModule } = require("../src/lib/store");
 const { decompose, assemble } = require("../src/lib/db/relational-map");
 const { computeQuoteTotals } = require("../src/lib/quote");
 const { calculateCargoPricing } = require("../public/quote-pricing");
@@ -72,6 +72,27 @@ async function main() {
     assert.match(reopened, /Planta A &amp; B, Puerta 1, acceso 2/);
     assert.match(reopened, /data-quote-subtotal-cny>200\.00/);
     console.log("PASS relational map, manual address edit, draft reopen after address book removal");
+
+    // An older draft selected all notes implicitly. A removed insurance clause
+    // still belongs to that draft, unless the user explicitly deselected it.
+    const history = await getShippingData();
+    history.modules.quote.notes = [{ id: "remaining", en: "Other note" }];
+    const draft = history.modules.quote.drafts[0];
+    draft.header.legacyInsuranceNoteId = "retired-insurance";
+    draft.header.notesSelectionExplicit = false;
+    draft.noteIds = [];
+    await saveModule("quote", history);
+    const openDraft = () => fetch(base + sales + "?draft=" + encodeURIComponent(draft.id)).then(r => r.text());
+    const implicit = await openDraft();
+    assert.ok(implicit.includes('value="retired-insurance" checked'));
+    assert.ok(implicit.includes("0.25%"));
+    draft.header.notesSelectionExplicit = true;
+    await saveModule("quote", history);
+    const cleared = await openDraft();
+    assert.ok(cleared.includes('value="retired-insurance"'));
+    assert.ok(!cleared.includes('value="retired-insurance" checked'));
+    assert.ok(!(await (await fetch(base + sales)).text()).includes('value="retired-insurance"'));
+    console.log("PASS reopened draft uses its own legacy insurance selection after library retirement");
 
     const totals = computeQuoteTotals(["USD", "CNY", "MXN"].map((currency, i) => ({
       unit: 1, unitPrice: (i + 1) * 10, currency,

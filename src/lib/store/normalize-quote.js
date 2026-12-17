@@ -41,7 +41,9 @@ function normalizeQuoteLineItem(item = {}, fallbackId) {
   const atCost =
     Boolean(item.isAtCost) ||
     String(item.unitPrice ?? "").trim().toUpperCase() === "AT COST";
-  const currency = normalizeQuoteCurrency(item.currency, atCost ? "" : "MXN");
+  // Keep a deliberate "—" through save/reopen. Only legacy records without a
+  // currency field can inherit the old MXN fallback.
+  const currency = normalizeQuoteCurrency(item.currency, item.currency === undefined && !atCost ? "MXN" : "");
   const source = ["calc", "manual", "atcost"].includes(item.source)
     ? item.source
     : atCost

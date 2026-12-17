@@ -33,7 +33,51 @@ async function htmlFor(view) {
   return (await renderQuoteHtml(view)).replace(/data:[^"'\s>]+/g, "data:omitted");
 }
 
+async function checkLanguages() {
+  const names = [
+    ["   ", "仅中文 <费用>", ""],
+    ["", "", "Solo español"],
+    ["Same", " Same ", ""],
+    ["English fallback", "英文备用", ""],
+    ["English name", "中文名称", "Nombre español"],
+  ];
+  const card = {
+    variants: [{ id: "gp", label: "20GP" }],
+    rows: names.map(([conceptEn, conceptZh, conceptEs], index) => ({
+      id: "row-" + index, category: "PORT FEES", currency: "USD", unitOfMeasure: "bl",
+      conceptEn, conceptZh, conceptEs, remark: "费用备注 " + index, cells: { gp: { unitPrice: 123.45 } },
+    })),
+  };
+  for (const quoteType of ["single", "long_term"]) {
+    const view = viewFor({
+      quoteType, rateCardsByType: JSON.stringify({ FCL: card }),
+      li_id: card.rows.map((r) => r.id), li_category: names.map(() => "PORT FEES"),
+      li_conceptEn: names.map((n) => n[0]), li_conceptZh: names.map((n) => n[1]), li_conceptEs: names.map((n) => n[2]),
+      li_remark: card.rows.map((r) => r.remark), li_chargeKind: names.map(() => "fixed"),
+      li_unit: names.map(() => "1"), li_unitPrice: names.map(() => "123.45"), li_unitPriceMax: [],
+      li_currency: names.map(() => "USD"),
+    });
+    if (view.rateCard) assert.deepEqual(view.rateCard.errors, []);
+    view.notes = [{ zh: "仅中文备注" }, { es: "Nota única" }, { en: "Shared note", zh: "Shared note" }];
+    const before = structuredClone(view);
+    for (const language of ["EN", "ES", "ZH", ""]) {
+      const html = await htmlFor({ ...view, language });
+      for (const label of ["仅中文 &lt;费用&gt;", "Solo español", "Same", "费用备注 0", "仅中文备注", "Nota única", "Shared note"]) {
+        assert.equal(html.split(label).length - 1, 1, quoteType + "/" + language + ": " + label);
+      }
+      assert.equal(html.includes("English fallback"), language !== "ZH");
+      assert.equal(html.includes("英文备用"), language === "ZH" || !language);
+      assert.equal(html.includes("Nombre español"), language === "ES");
+      assert.equal(html.includes("中文名称"), language === "ZH" || !language);
+      assert.equal(html.includes("English name"), language === "EN" || !language);
+      assert.match(html, /123\.45/);
+    }
+    assert.deepEqual(view, before, "export must not mutate translations, notes or amounts");
+  }
+}
+
 async function run() {
+  await checkLanguages();
   const descriptive = viewFor();
   assert.equal(descriptive.cargoCalculation.attempted, false);
   assert.equal(descriptive.cargoChargeRows.length, 0);

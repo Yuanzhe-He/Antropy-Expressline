@@ -221,10 +221,20 @@
     flat: { EN: "flat fee", ZH: "一口价", ES: "tarifa fija" },
   };
   function uomLabel(code) { var m = UOM[code]; return m ? (m[labelLang] || m.EN) : (code || ""); }
-  function noteText(note) {
-    if (qlang === "ZH") return note.zh || note.en || "";
-    if (qlang === "ES") return note.es || note.en || "";
-    return note.en || "";
+  // Display-only fallback. Never populate missing translations on the saved quote.
+  function translatedLines(en, zh, es) {
+    const [english, chinese, spanish] = [en, zh, es].map((value) => String(value || "").trim());
+    if (single) {
+      const selected = { EN: english, ZH: chinese, ES: spanish }[qlang];
+      return [selected || english || chinese || spanish].filter(Boolean);
+    }
+    // Bilingual output remains English + Chinese. Use Spanish only when both are missing.
+    const pair = [...new Set([english, chinese].filter(Boolean))];
+    return pair.length ? pair : [spanish].filter(Boolean);
+  }
+  function conceptLines(row) {
+    const names = translatedLines(row.conceptEn, row.conceptZh, row.conceptEs);
+    return names.length ? names : ["—"];
   }
   var sectionList = (typeof sections !== "undefined" && sections && sections.length)
     ? sections
@@ -334,12 +344,9 @@
             <td class="cat"><%= row.category %></td>
             <% if (internal) { %><td><%= row.code || '' %></td><% } %>
             <td>
-              <% if (single) { %>
-                <div class="concept-en"><%= qlang === 'ZH' ? (row.conceptZh || row.conceptEn) : (qlang === 'ES' ? (row.conceptEs || row.conceptEn) : row.conceptEn) %></div>
-              <% } else { %>
-                <div class="concept-en"><%= row.conceptEn %></div>
-                <% if (row.conceptZh) { %><div class="concept-zh zh"><%= row.conceptZh %></div><% } %>
-              <% } %>
+              <% conceptLines(row).forEach((name, index) => { %>
+                <div class="<%= index ? 'concept-zh zh' : 'concept-en' %>"><%= name %></div>
+              <% }); %>
             </td>
             <td class="quantity">1</td>
             <td><%= uomLabel(row.unitOfMeasure) %></td>
@@ -396,12 +403,9 @@
             <% if (idx === 0) { %><td class="cat" rowspan="<%= group.items.length %>"><%= group.category %></td><% } %>
             <% if (internal) { %><td style="overflow-wrap:anywhere;"><%= row.code || '' %></td><% } %>
             <td>
-              <% if (single) { %>
-                <div class="concept-en"><%= qlang === "ZH" ? (row.conceptZh || row.conceptEn) : (qlang === "ES" ? (row.conceptEs || row.conceptEn) : row.conceptEn) %></div>
-              <% } else { %>
-                <div class="concept-en"><%= row.conceptEn %></div>
-                <% if (row.conceptZh) { %><div class="concept-zh zh"><%= row.conceptZh %></div><% } %>
-              <% } %>
+              <% conceptLines(row).forEach((name, index) => { %>
+                <div class="<%= index ? 'concept-zh zh' : 'concept-en' %>"><%= name %></div>
+              <% }); %>
             </td>
             <td class="num"><%= row.priceType === 'percentage' ? 1 : (row.unit === null ? "" : row.unit) %></td>
             <td><%= uomLabel(row.unitOfMeasure) %></td>
@@ -450,12 +454,15 @@
   <div class="notes<%= stamped ? ' stamped' : '' %>">
     <div class="band"><%= L("notes") %></div>
     <ol>
-      <% notes.forEach((note) => { %>
-        <% if (single) { %>
-          <li><div<%= qlang === "ZH" ? ' class="zh"' : "" %>><%= noteText(note) %></div></li>
-        <% } else { %>
-          <li><div><%= note.en %></div><% if (note.zh) { %><div class="zh"><%= note.zh %></div><% } %></li>
-        <% } %>
+      <% notes.forEach((note) => {
+           const lines = translatedLines(note.en, note.zh, note.es);
+           if (!lines.length) return;
+      %>
+        <li>
+          <% lines.forEach((line, index) => { %>
+            <div class="<%= index || qlang === 'ZH' ? 'zh' : '' %>"><%= line %></div>
+          <% }); %>
+        </li>
       <% }); %>
     </ol>
     <% if (stamped) { %>

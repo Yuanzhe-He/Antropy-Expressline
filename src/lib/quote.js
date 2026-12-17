@@ -397,7 +397,11 @@ const INSURANCE_NOTE = Object.freeze({
 // consistent in the historical editor and PDF after the library is upgraded.
 function quoteNotesForHeader(notes = [], header = {}) {
   const id = header.legacyInsuranceNoteId;
-  return id ? notes.map((note) => note.id === id ? { ...note, ...LEGACY_INSURANCE_NOTE } : note) : notes;
+  if (!id) return notes;
+  // An administrator may retire the library entry after migration. Keep it
+  // available only to this draft. Its noteIds still decide whether it prints.
+  if (!notes.some((note) => note.id === id)) return [...notes, { id, ...LEGACY_INSURANCE_NOTE }];
+  return notes.map((note) => note.id === id ? { ...note, ...LEGACY_INSURANCE_NOTE } : note);
 }
 
 // Bilingual fixed clauses (spec §4). Decoupled from the app's zh/es i18n (D3):
