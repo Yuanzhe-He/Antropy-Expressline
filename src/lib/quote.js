@@ -382,6 +382,24 @@ const QUOTE_TEMPLATE_ROWS = Object.freeze([
   },
 ]);
 
+const LEGACY_INSURANCE_NOTE = Object.freeze({
+  en: "The transport fee excludes cargo insurance. If insurance is required, it will be 0.25% of the insured value plus 16% VAT.",
+  zh: "运费不含货物保险；如需投保，按保额的 0.25% 加收，并另加 16% 增值税。",
+  es: "",
+});
+const INSURANCE_NOTE = Object.freeze({
+  en: "The transport fee excludes cargo insurance. Optional cargo insurance costs 0.4% of the cargo value plus 16% VAT.",
+  zh: "运费不含货物保险。如需投保，保险费按货值的 0.4% 计收，另加 16% 增值税。",
+  es: "El transporte no incluye el seguro de carga. El seguro opcional cuesta el 0.4% del valor de la mercancía más el 16% de IVA.",
+});
+
+// Drafts originally stored only note IDs. Keep the selected insurance wording
+// consistent in the historical editor and PDF after the library is upgraded.
+function quoteNotesForHeader(notes = [], header = {}) {
+  const id = header.legacyInsuranceNoteId;
+  return id ? notes.map((note) => note.id === id ? { ...note, ...LEGACY_INSURANCE_NOTE } : note) : notes;
+}
+
 // Bilingual fixed clauses (spec §4). Decoupled from the app's zh/es i18n (D3):
 // the quote document is always EN + 中文.
 const QUOTE_NOTES = Object.freeze([
@@ -396,10 +414,7 @@ const QUOTE_NOTES = Object.freeze([
     en: "Any costs not caused by our company will be charged based on actual expenses.",
     zh: "非我方原因产生的任何费用，将按实际发生金额收取。",
   },
-  {
-    en: "The transport fee excludes cargo insurance. If insurance is required, it will be 0.25% of the insured value plus 16% VAT.",
-    zh: "运费不含货物保险；如需投保，按保额的 0.25% 加收，并另加 16% 增值税。",
-  },
+  INSURANCE_NOTE,
   {
     en: "Any exchange rate differences will be settled based on the exchange rate on the invoicing date.",
     zh: "任何汇率差异均按开票当日汇率结算。",
@@ -981,6 +996,9 @@ module.exports = {
   QUOTE_MODES,
   normalizeQuoteMode,
   QUOTE_NOTES,
+  LEGACY_INSURANCE_NOTE,
+  INSURANCE_NOTE,
+  quoteNotesForHeader,
   DEFAULT_QUOTE_HEADER,
   QUOTE_DEPARTMENT_OPTIONS,
   QUOTE_INCOTERM_OPTIONS,

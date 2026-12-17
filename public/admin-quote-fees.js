@@ -11,7 +11,7 @@
 
   function defaultCurrency(category) {
     const select = [...editor.querySelectorAll('[data-currency-category]')].find((node) => node.dataset.currencyCategory === category);
-    return ['USD', 'MXN'].includes(select?.value) ? select.value : category === 'SHIPPING LINE' ? 'USD' : 'MXN';
+    return ['USD', 'MXN', 'CNY'].includes(select?.value) ? select.value : category === 'SHIPPING LINE' ? 'USD' : 'MXN';
   }
 
   function updateSummary(row) {

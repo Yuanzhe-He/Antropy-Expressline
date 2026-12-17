@@ -10,7 +10,8 @@
   const cargoStateData = readJson('quote-cargo-state-data', { states: {}, rules: {} });
   const cargoStates = { ...(cargoStateData.states || {}) };
   const cargoTypes = ['FCL', 'LCL', 'BBK', 'AIR'];
-  const feeByCode = new Map(readJson('quote-fee-codes', []).map((fee) => [fee.code, fee]));
+  const feeCodes = readJson('quote-fee-codes', []);
+  const quoteCurrencies = ['MXN', 'USD', 'CNY'];
   const modeSelect = form.querySelector('[data-quote-mode]');
   const quoteTypeSelect = form.querySelector('[data-quote-type]');
   const cargoSelect = form.querySelector('[data-cargo-type]');
@@ -322,8 +323,10 @@
   function recomputeAll() {
     recomputeCargo();
     const subtotals = {};
+    let hasCnyFee = false;
     form.querySelectorAll('[data-quote-row]').forEach((row) => {
       const amount = recomputeRow(row);
+      if (!row.hidden && val(row, 'li_currency[]') === 'CNY') hasCnyFee = true;
       if (amount?.currency) subtotals[amount.currency] = roundMoney((subtotals[amount.currency] || 0) + amount.total);
     });
     if (cargoCalculation?.valid) {
@@ -331,16 +334,18 @@
         subtotals[currency] = roundMoney((subtotals[currency] || 0) + amount);
       });
     }
-    const subtotalBasis = JSON.stringify(['MXN', 'USD'].map((currency) => Math.round((subtotals[currency] || 0) * 100)));
+    const subtotalBasis = JSON.stringify(quoteCurrencies.map((currency) => Math.round((subtotals[currency] || 0) * 100)));
     if (initialSubtotalBasis === null) initialSubtotalBasis = subtotalBasis;
     const indicative = form.querySelector('[data-quote-indicative]');
     // This conversion is server-rendered. Do not show an old FX total after
     // local edits change its underlying amounts.
-    if (indicative) indicative.hidden = subtotalBasis !== initialSubtotalBasis;
+    if (indicative) indicative.hidden = subtotalBasis !== initialSubtotalBasis ||
+      Object.keys(subtotals).some((currency) => !['MXN', 'USD'].includes(currency));
     refreshTemplateChoices();
-    ['MXN', 'USD'].forEach((currency) => {
+    quoteCurrencies.forEach((currency) => {
       const el = form.querySelector(`[data-quote-subtotal-${currency.toLowerCase()}]`);
       if (el) el.textContent = fmtMoney(subtotals[currency] || 0);
+      if (el && currency === 'CNY') el.parentElement.hidden = !hasCnyFee && subtotals.CNY == null;
     });
     syncQuoteTypeUi();
   }
@@ -385,23 +390,163 @@
     form.append(holder);
   }
 
-  function autofillCode(row) {
-    const fee = feeByCode.get(val(row, 'li_code[]').trim());
-    if (!fee) return;
+  // The reference dictionary supplies official codes. Applicable configured
+  // templates take precedence, but multiple matches require an explicit pick.
+  const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function codeChoices(row) {
+    const kind = val(row, 'li_chargeKind[]');
+    const configured = (settings.templates || [])
+      .filter((t) => t.code && templateApplies(t, kind))
+      .map((t) => ({ code: t.code, zh: t.conceptZh, en: t.conceptEn, es: t.conceptEs, category: t.category }));
+    const overrides = new Set(configured.map((fee) => fold(fee.code)));
+    return [...configured, ...feeCodes.filter((fee) => !overrides.has(fold(fee.code)))];
+  }
+
+  function applyCode(row, fee) {
+    // This is a code/name lookup, not a replacement of the quoted terms.
+    const input = byName(row, 'li_code[]');
+    input.value = fee.code;
+    input.dataset.originalCode = fee.code;
+    const category = byName(row, 'li_category[]');
+    if (fee.category && [...category.options].some((option) => option.value === fee.category)) category.value = fee.category;
     for (const suffix of ['En', 'Zh', 'Es']) {
       const field = byName(row, `li_concept${suffix}[]`);
       if (field) field.value = fee[suffix.toLowerCase()] || fee.en || fee.description || '';
     }
   }
 
+  // One floating list for the entire form. Keep it outside the horizontally
+  // scrolling table so the last row and mobile users can see all suggestions.
+  const codeList = document.createElement('div');
+  codeList.hidden = true;
+  codeList.id = 'quote-code-matches';
+  codeList.className = 'quote-code-list';
+  codeList.setAttribute('role', 'listbox');
+  codeList.setAttribute('aria-label', labels.uiLang === 'zh' ? '费用代码搜索结果' : 'Códigos de cargos');
+  form.append(codeList);
+  let search = null;
+  function closeCodeList() {
+    search?.input.setAttribute('aria-expanded', 'false');
+    search?.input.removeAttribute('aria-activedescendant');
+    codeList.hidden = true;
+    search = null;
+  }
+  function positionCodeList() {
+    if (!search || codeList.hidden) return;
+    const box = search.input.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom;
+    const above = below < 190 && box.top > below;
+    codeList.style.maxHeight = Math.min(282, Math.max(0, (above ? box.top : below) - 12)) + 'px';
+    codeList.style.left = Math.max(8, Math.min(box.left, window.innerWidth - codeList.offsetWidth - 12)) + 'px';
+    codeList.style.top = (above ? box.top - codeList.offsetHeight - 4 : box.bottom + 4) + 'px';
+  }
+  function showCodeList(input) {
+    if (search?.input !== input) {
+      closeCodeList();
+      search = { input, options: codeChoices(input.closest('[data-quote-row]')) };
+    }
+    const query = fold(input.value);
+    const terms = query.split(/\s+/);
+    const matches = search.options.filter((fee) => {
+      const text = fold([fee.code, fee.en, fee.zh, fee.es, fee.description].join(' '));
+      return terms.every((word) => text.includes(word));
+    });
+    // Rank exact matches ahead of prefixes, then translations or fragments.
+    const score = (fee) => fold(fee.code) === query ? 0 : fold(fee.code).startsWith(query) ? 1 : 2;
+    search.results = matches.sort((a, b) => score(a) - score(b)).slice(0, 40);
+    search.index = -1;
+    input.removeAttribute('aria-activedescendant');
+    codeList.replaceChildren();
+    search.results.forEach((fee, index) => {
+      const option = document.createElement('div');
+      option.id = codeList.id + '-' + index;
+      option.dataset.quoteCodeIndex = index;
+      option.setAttribute('role', 'option');
+      const code = document.createElement('strong');
+      code.textContent = fee.code;
+      const title = document.createElement('span');
+      const names = [...new Set([fee[labels.uiLang], fee.en || fee.description, fee.zh, fee.es].filter(Boolean))];
+      title.textContent = names.shift() || '';
+      const info = document.createElement('small');
+      info.textContent = [...names, fee.category].filter(Boolean).join(' / ');
+      title.append(info);
+      option.append(code, title);
+      codeList.append(option);
+    });
+    if (!matches.length) codeList.textContent = labels.uiLang === 'zh' ? '未匹配，保留手填代码' : 'Sin coincidencias. Se conserva el código manual.';
+    codeList.scrollTop = 0;
+    codeList.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    positionCodeList();
+  }
+  function chooseCode(index) {
+    if (!search?.results[index]) return;
+    applyCode(search.input.closest('[data-quote-row]'), search.results[index]);
+    closeCodeList();
+    recomputeAll();
+  }
+  codeList.addEventListener('mousedown', (event) => event.preventDefault());
+  codeList.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-quote-code-index]');
+    if (option) chooseCode(Number(option.dataset.quoteCodeIndex));
+  });
+  window.addEventListener('resize', positionCodeList);
+  document.addEventListener('scroll', (event) => {
+    if (search && event.target !== codeList) positionCodeList();
+  }, true);
+  function wireCode(input) {
+    input.removeAttribute('list'); // Keep native datalist as a no-JS fallback.
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-controls', codeList.id);
+    input.addEventListener('focus', () => {
+      input.dataset.originalCode = input.value;
+      showCodeList(input);
+    });
+    input.addEventListener('click', () => { if (!search) showCodeList(input); });
+    input.addEventListener('input', () => { if (document.activeElement === input) showCodeList(input); });
+    input.addEventListener('blur', closeCodeList);
+    input.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!search) showCodeList(input);
+        const count = search.results.length;
+        if (!count) return;
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        codeList.children[search.index]?.removeAttribute('aria-selected');
+        search.index = search.index < 0 ? (step === 1 ? 0 : count - 1) : (search.index + step + count) % count;
+        const current = codeList.children[search.index];
+        current.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', current.id);
+        current.scrollIntoView({ block: 'nearest' });
+      } else if (search && event.key === 'Enter') {
+        event.preventDefault();
+        if (search.index >= 0 || (input.value.trim() && search.results.length)) chooseCode(Math.max(0, search.index));
+        else closeCodeList();
+      } else if (search && event.key === 'Escape') {
+        input.value = input.dataset.originalCode;
+        closeCodeList();
+      }
+    });
+  }
+
   function wireRow(row) {
+    wireCode(row.querySelector('[data-quote-code]'));
     row.addEventListener('input', (event) => { clearSavedPricingErrors(row, event.target); recomputeAll(); });
     row.addEventListener('change', (event) => {
       clearSavedPricingErrors(row, event.target);
       if (event.target.matches('[data-quote-atcost-toggle]')) byName(row, 'li_atCost[]').value = event.target.checked ? '1' : '0';
       if (event.target.matches('[data-quote-included-toggle]')) byName(row, 'li_included[]').value = event.target.checked ? '1' : '0';
       if (event.target.name === 'li_category[]') byName(row, 'li_currency[]').value = currencyDefault(event.target.value);
-      if (event.target.matches('[data-quote-code]')) autofillCode(row);
+      if (event.target.matches('[data-quote-code]')) {
+        const matches = codeChoices(row).filter((fee) => fold(fee.code) === fold(event.target.value));
+        if (matches.length === 1) applyCode(row, matches[0]);
+      }
+      if (event.target.matches('[data-quote-language]')) {
+        row.querySelector(`[data-quote-language-field="${event.target.dataset.quoteLanguage}"]`).hidden = !event.target.checked;
+      }
       recomputeAll();
     });
     row.querySelector('[data-quote-remove]')?.addEventListener('click', () => deleteFeeRow(row));
@@ -432,7 +577,7 @@
   }
 
   function templateApplies(template, kind, existingIds) {
-    if (template.enabled !== true || !template.id || existingIds.has(template.id)) return false;
+    if (template.enabled !== true || !template.id || existingIds?.has(template.id)) return false;
     if ((template.chargeKind === 'contingent' ? 'contingent' : 'fixed') !== kind) return false;
     if (template.section === 'foreign' && modeSelect?.value !== 'ocean_mexico') return false;
     const modes = Array.isArray(template.appliesTo) ? template.appliesTo : [];
@@ -592,6 +737,13 @@
       restoreCargoState(activeCargoType, cargoStates[activeCargoType]);
     }
     recomputeAll();
+  });
+  form.querySelector('[data-quote-address]')?.addEventListener('change', (event) => {
+    const delivery = byName(form, 'delivery');
+    if (!delivery || !event.target.value.trim()) return;
+    delivery.value = event.target.value;
+    event.target.value = '';
+    delivery.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const draftPicker = form.querySelector('[data-quote-draft-picker]');
   const openDraft = form.querySelector('[data-quote-open-draft]');

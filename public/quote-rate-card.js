@@ -138,7 +138,7 @@
       const chargeKind = src.chargeKind === undefined ? "fixed" : src.chargeKind;
       if (!["fixed", "contingent"].includes(chargeKind)) errors.push(`${field}.chargeKind:invalid_charge_kind`);
       const cur = text(src.currency, 3, `${field}.currency`, errors).toUpperCase();
-      if (!["USD", "MXN"].includes(cur)) errors.push(`${field}.currency:invalid_currency`);
+      if (!["USD", "MXN", "CNY"].includes(cur)) errors.push(`${field}.currency:invalid_currency`);
       const row = {
         id, category,
         code: text(src.code, 80, `${field}.code`, errors),

@@ -1,6 +1,6 @@
 <%- include("partials/header", { pageTitle, currentPath, currentArea, currentModuleKey, currentModule, user, userRoleLabel, flash, lang, t, languageOptions, languageReturnTo, modules }) %>
 
-<link rel="stylesheet" href="/quote-workbench.css?v=20261106-quote-feedback" />
+<link rel="stylesheet" href="/quote-workbench.css?v=20261217-quote-feedback" />
 
 <section class="page-heading page-heading-card">
   <div class="page-heading-title"><h2><%= t("quote.adminTitle") %></h2></div>
@@ -92,6 +92,18 @@
     </div>
   </section>
 
+  <section class="panel" id="quote-addresses">
+    <div class="section-title">
+      <div><p class="eyebrow"><%= lang === 'zh' ? '常用目的地' : 'Destinos frecuentes' %></p>
+        <small><%= lang === 'zh' ? '每行一个完整地址，保存后可在报价页选用。仅填写允许向所有系统使用者展示的工厂地址。修改此处不会改变已存的报价。' : 'Una dirección completa por línea. Guarda solo direcciones de fábrica que se puedan compartir con todos los usuarios. Los cambios no afectan cotizaciones guardadas.' %></small>
+      </div>
+    </div>
+    <% if (typeof addressError !== 'undefined' && addressError) { %><p class="cargo-type-error" role="alert"><%= addressError %></p><% } %>
+    <label class="stack-form"><span><%= t("quote.delivery") %></span>
+      <textarea name="deliveryAddresses" rows="4" placeholder="<%= lang === 'zh' ? '每行填写一个工厂地址' : 'Una dirección de fábrica por línea' %>"><%= (quoteSettings.deliveryAddresses || []).join('\n') %></textarea>
+    </label>
+  </section>
+
   <section class="panel" id="quote-header-defaults">
     <div class="section-title"><div><p class="eyebrow"><%= t("quote.headerDefaultsTitle") %></p><small><%= t("quote.headerDefaultsHint") %></small></div></div>
     <% const hd = quoteSettings.headerDefaults || {}; %>
@@ -165,10 +177,10 @@
   </div>
 </template>
 
-<script src="/quote-charge-pricing.js?v=20261106-quote-feedback" defer></script>
-<script src="/quote-rate-card.js?v=20261106-quote-feedback" defer></script>
-<script src="/quote-rate-card-editor.js?v=20261106-quote-feedback" defer></script>
+<script src="/quote-charge-pricing.js?v=20261217-quote-feedback" defer></script>
+<script src="/quote-rate-card.js?v=20261217-quote-feedback" defer></script>
+<script src="/quote-rate-card-editor.js?v=20261217-quote-feedback" defer></script>
 <script src="/admin-quote.js" defer></script>
-<script src="/admin-quote-fees.js?v=20261106-quote-feedback" defer></script>
+<script src="/admin-quote-fees.js?v=20261217-quote-feedback" defer></script>
 
 <%- include("partials/footer") %>

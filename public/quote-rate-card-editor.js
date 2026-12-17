@@ -25,6 +25,7 @@
     let enabled = Boolean(config.adminMode);
     let exportValidation = false;
     const deletedRows = new Map();
+    const openLanguages = new WeakMap();
     const hidden = root.querySelector('[data-rate-card-value]');
     const toolbar = root.querySelector('[data-rate-card-toolbar]');
     const content = root.querySelector('[data-rate-card-content]');
@@ -98,7 +99,7 @@
       if (/percentage_conflict|percentage.*(?:atcost|range)|priceType/.test(error)) return prefix + text('百分比不能同时使用 AT COST 或范围，请修正计价方式。', 'El porcentaje no admite AT COST ni rango; corrija el método.');
       if (/unitPriceMax|invalid_range/.test(error)) return prefix + text('区间上限须为有效金额，且不小于单价。', 'El límite superior debe ser válido y no menor que el precio.');
       if (/unitPrice/.test(error)) return prefix + text('单价须为非负数字；不报价请留空。', 'El precio debe ser un número no negativo; déjelo vacío si no se ofrece.');
-      if (/currency/.test(error)) return prefix + text('请选择 USD 或 MXN。', 'Seleccione USD o MXN.');
+      if (/currency/.test(error)) return prefix + text('请选择 USD、MXN 或 CNY。', 'Seleccione USD, MXN o CNY.');
       if (/no_offered|no_prices|empty_offer|offered/.test(error)) return text('至少填写一个已选费用的规格价格或 AT COST。', 'Capture al menos un precio o AT COST en un cargo seleccionado.');
       return prefix + text('保存的数据包含无效字段，请核对该行或规格；不会自动删除数据。', 'Los datos guardados contienen un campo no válido. Revise la fila o especificación; no se borrarán datos automáticamente.');
     }
@@ -200,12 +201,31 @@
       if (!config.adminMode && quoteMode !== 'ocean_mexico' && row.section === 'foreign') tr.hidden = true;
       const cell = (el, className) => { const td = node('td', className); td.append(el); tr.append(td); return td; };
       const section = select(row.section || 'mexico', [['mexico', text('墨西哥', 'México')], ['foreign', text('国际段', 'Tramo internacional')]], text('区段', 'Tramo'), (value) => { row.section = value; changed([`rows.${index}.section`]); render(); }); section.dataset.rateRowField = 'section'; cell(section);
-      cell(metadataInput(row, index, 'code', text('内部费用代码', 'Código interno')));
+      const code = metadataInput(row, index, 'code', text('内部费用代码', 'Código interno'));
+      code.setAttribute('list', root.id + '-fee-codes');
+      cell(code);
       const concepts = node('div', 'concept-cell');
       const active = zh ? 'conceptZh' : 'conceptEs';
       concepts.append(metadataInput(row, index, active, text('费用名称', 'Concepto')));
-      const translations = node('details', 'quote-translations'); translations.append(node('summary', '', text('其他语言 / 分类', 'Idiomas / grupo')));
-      for (const [key, caption] of [['conceptEn', 'English'], ['conceptZh', '中文'], ['conceptEs', 'Español']]) if (key !== active) translations.append(fieldLabel(caption, metadataInput(row, index, key, caption)));
+      const choices = node('div', 'quote-language-choices');
+      concepts.append(choices);
+      if (!openLanguages.has(row)) openLanguages.set(row, new Set());
+      const expanded = openLanguages.get(row);
+      for (const [key, caption] of [['conceptEn', 'English'], ['conceptZh', '中文'], ['conceptEs', 'Español']]) {
+        if (key === active) continue;
+        const field = node('label', 'quote-language-field');
+        field.append(node('span', '', caption), metadataInput(row, index, key, caption));
+        field.hidden = !expanded.has(key);
+        const choice = node('label');
+        choice.append(input(!field.hidden, caption, (show) => {
+          if (show) expanded.add(key); else expanded.delete(key);
+          field.hidden = !show;
+        }, { checkbox: true }), node('span', '', caption));
+        choices.append(choice);
+        concepts.append(field);
+      }
+      const translations = node('details', 'quote-translations');
+      translations.append(node('summary', '', text('分类与收费板块', 'Grupo y tipo de cargo')));
       translations.append(fieldLabel(text('费用分类', 'Grupo'), select(row.category || 'SHIPPING LINE', GROUPS.map((value) => [value, value]), text('费用分类', 'Grupo'), (value) => { row.category = value; changed([`rows.${index}.category`]); })));
       translations.append(fieldLabel(text('收费板块', 'Tipo de cargo'), select(row.chargeKind || 'fixed', [['fixed', text('固定费用', 'Fijo')], ['contingent', text('发生才收取', 'Si se genera')]], text('收费板块', 'Tipo de cargo'), (value) => { row.chargeKind = value; changed([`rows.${index}.chargeKind`]); render(); })));
       concepts.append(translations); cell(concepts, 'quote-rate-concept');
@@ -217,7 +237,7 @@
       const unitLabel = node('small', 'quote-unit-label');
       const updateUnit = () => { unitLabel.textContent = unitField.value.trim().toLowerCase() === 'shipment' ? text('按票', 'Por embarque') : ''; };
       unitField.addEventListener('input', updateUnit); updateUnit(); unitWrap.append(unitLabel); cell(unitWrap);
-      cell(select(row.currency || '', [['', '—'], ['USD', 'USD'], ['MXN', 'MXN']], text('币种', 'Moneda'), (value) => { row.currency = value; changed([`rows.${index}.currency`]); }));
+      cell(select(row.currency || '', [['', '—'], ['USD', 'USD'], ['MXN', 'MXN'], ['CNY', 'CNY']], text('币种', 'Moneda'), (value) => { row.currency = value; changed([`rows.${index}.currency`]); }));
       cell(metadataInput(row, index, 'remark', text('备注', 'Observación')));
       const included = node('label', 'quote-inclusion'); const check = input(row.included !== false, text('显示此费用', 'Mostrar cargo'), (value) => { row.included = value; changed([`rows.${index}.included`]); }, { checkbox: true }); check.dataset.rateRowIncluded = ''; included.append(check, node('span', '', text('显示', 'Mostrar'))); cell(included);
       const remove = button('×', () => removeFeeRow(index)); remove.setAttribute('aria-label', text('删除费用行', 'Eliminar cargo')); remove.dataset.rateRemoveRow = ''; cell(remove);

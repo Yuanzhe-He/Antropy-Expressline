@@ -13,6 +13,11 @@
   <input type="hidden" name="<%= rcAdmin ? 'rateCardDefaults' : 'rateCardsByType' %>" value="<%= JSON.stringify(rcValue) %>" data-rate-card-value />
   <% if (rcAdmin) { %><input type="hidden" name="rateCardDefaultsPresent" value="1" /><% } %>
   <script type="application/json" data-rate-card-config><%- rcJson({ editorId: rcId, language: rcLang, adminMode: rcAdmin, value: rcValue, defaults: rcDefaults, templates: rcTemplates, cargoType: rcCargo }) %></script>
+  <datalist id="<%= rcId %>-fee-codes">
+    <% rcTemplates.filter((fee) => fee.enabled !== false && fee.code).forEach((fee) => { %>
+      <option value="<%= fee.code %>"><%= [fee.conceptZh, fee.conceptEn, fee.conceptEs].filter(Boolean).join(' / ') %></option>
+    <% }) %>
+  </datalist>
   <div data-rate-card-toolbar></div>
   <p class="quote-hint" data-rate-card-empty></p>
   <div class="quote-rate-errors" data-rate-card-errors role="status" aria-live="polite" hidden></div>

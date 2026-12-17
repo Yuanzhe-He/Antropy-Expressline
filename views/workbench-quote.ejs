@@ -1,6 +1,6 @@
 <%- include("partials/header", { pageTitle, currentPath, currentArea, currentModuleKey, currentModule, user, userRoleLabel, flash, lang, t, languageOptions, languageReturnTo, modules }) %>
 
-<link rel="stylesheet" href="/quote-workbench.css?v=20261106-quote-feedback" />
+<link rel="stylesheet" href="/quote-workbench.css?v=20261217-quote-feedback" />
 <%
   const ql = (zh, es) => lang === 'zh' ? zh : es;
   const pricing = formData.cargoPricing || {};
@@ -8,7 +8,7 @@
   const packageRows = pricing.packages && pricing.packages.length ? pricing.packages : [{}];
   const pricingValue = (v) => v == null ? '' : v;
   const hasPricingValue = (v) => v != null && String(v).trim() !== '';
-  const transportCurrency = typeof feeCurrencyDefaults !== 'undefined' && ['MXN','USD'].includes(feeCurrencyDefaults.TRANSPORTATION) ? feeCurrencyDefaults.TRANSPORTATION : 'MXN';
+  const transportCurrency = typeof feeCurrencyDefaults !== 'undefined' && ['MXN','USD','CNY'].includes(feeCurrencyDefaults.TRANSPORTATION) ? feeCurrencyDefaults.TRANSPORTATION : 'MXN';
   const initialContainerCurrency = (r) => r.currency || (['containerType','quantity','unitPrice'].some((k) => hasPricingValue(r[k])) ? '' : transportCurrency);
   const hasPackagePricing = hasPricingValue(pricing.unitPrice) || packageRows.some((r) => Object.values(r).some(hasPricingValue));
   const initialPackageCurrency = pricing.currency || (hasPackagePricing ? '' : transportCurrency);
@@ -69,7 +69,7 @@
               <td><input name="cargo_containerType[]" value="<%= r.containerType || '' %>" list="cargo-container-types" placeholder="40HQ" aria-label="<%= ql('箱型', 'Tipo de contenedor') %>" /></td>
               <td><input type="number" min="1" step="1" name="cargo_containerQuantity[]" value="<%= pricingValue(r.quantity) %>" aria-label="<%= ql('箱量', 'Cantidad de contenedores') %>" /></td>
               <td><input type="number" min="0" step="0.01" name="cargo_containerPrice[]" value="<%= pricingValue(r.unitPrice) %>" aria-label="<%= ql('每柜运输费', 'Transporte por contenedor') %>" /></td>
-              <td><select name="cargo_containerCurrency[]" aria-label="<%= t('quote.colCurrency') %>"><option value="">—</option><% ['MXN','USD'].forEach((c) => { %><option value="<%= c %>" <%= initialContainerCurrency(r) === c ? 'selected' : '' %>><%= c %></option><% }) %></select></td>
+              <td><select name="cargo_containerCurrency[]" aria-label="<%= t('quote.colCurrency') %>"><option value="">—</option><% ['MXN','USD','CNY'].forEach((c) => { %><option value="<%= c %>" <%= initialContainerCurrency(r) === c ? 'selected' : '' %>><%= c %></option><% }) %></select></td>
               <td class="quote-total-cell" data-cargo-container-total>—</td>
               <td><button type="button" class="ghost-button compact-button" data-cargo-remove aria-label="<%= t('quote.removeRow') %>">×</button></td>
             </tr>
@@ -105,7 +105,7 @@
       <div class="quote-actions quote-package-actions">
         <button type="button" class="ghost-button compact-button" data-cargo-add="package"><%= ql('＋ 新增包装规格', '＋ Agregar presentación') %></button>
         <label class="quote-field"><span><%= ql('每计费单位金额', 'Precio por unidad facturable') %></span><input type="number" min="0" step="any" name="cargo_unitPrice" value="<%= pricingValue(pricing.unitPrice) %>" /></label>
-        <label class="quote-field"><span><%= t('quote.colCurrency') %></span><select name="cargo_currency"><option value="">—</option><% ['MXN','USD'].forEach((c) => { %><option value="<%= c %>" <%= initialPackageCurrency === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
+        <label class="quote-field"><span><%= t('quote.colCurrency') %></span><select name="cargo_currency"><option value="">—</option><% ['MXN','USD','CNY'].forEach((c) => { %><option value="<%= c %>" <%= initialPackageCurrency === c ? 'selected' : '' %>><%= c %></option><% }) %></select></label>
       </div>
     </div>
     <div class="quote-pricing-result" data-cargo-result role="status" aria-live="polite" hidden></div>
@@ -159,6 +159,17 @@
         <input type="text" name="pod" value="<%= formData.header.pod %>" /></label>
       <label class="quote-field"><span><%= t("quote.commodity") %></span>
         <input type="text" name="commodity" value="<%= formData.header.commodity %>" /></label>
+      <% const addresses = typeof quoteSettings !== 'undefined' ? quoteSettings.deliveryAddresses || [] : []; %>
+      <div class="quote-field" style="grid-column: 1 / -1;">
+        <div class="quote-card-heading">
+          <label for="quote-address"><%= ql('常用目的地', 'Destinos frecuentes') %></label>
+          <a href="/admin/quote/settings#quote-addresses" target="_blank" rel="noopener"><%= ql('管理常用地址 ↗', 'Administrar direcciones ↗') %></a>
+        </div>
+        <select id="quote-address" data-quote-address <%= addresses.length ? '' : 'disabled' %>>
+          <option value=""><%= addresses.length ? ql('选择工厂地址填入下方，填入后可修改', 'Seleccionar una dirección y editarla abajo') : ql('暂无常用地址，可直接在下方填写', 'Sin destinos guardados. Escribe la dirección abajo.') %></option>
+          <% addresses.forEach((address) => { %><option value="<%= address %>"><%= address %></option><% }) %>
+        </select>
+      </div>
       <label class="quote-field" style="grid-column: 1 / -1;"><span><%= t("quote.delivery") %></span>
         <textarea name="delivery" rows="2"><%= formData.header.delivery %></textarea></label>
     </div>
@@ -221,6 +232,8 @@
     <div class="quote-subtotals" data-quote-subtotals>
       <div><span><%= t("quote.subtotalMxn") %>:</span> <strong data-quote-subtotal-mxn><%= (quoteView.subtotals.find((s) => s.currency === "MXN") || {}).amountLabel || "0.00" %></strong> MXN</div>
       <div><span><%= t("quote.subtotalUsd") %>:</span> <strong data-quote-subtotal-usd><%= (quoteView.subtotals.find((s) => s.currency === "USD") || {}).amountLabel || "0.00" %></strong> USD</div>
+      <% const cny = quoteView.subtotals.find((s) => s.currency === "CNY"); %>
+      <div <%= cny ? '' : 'hidden' %>><span><%= ql("人民币小计", "Subtotal CNY") %>:</span> <strong data-quote-subtotal-cny><%= cny?.amountLabel || "0.00" %></strong> CNY</div>
       <% if (quoteView.indicative) { %>
         <div class="quote-atcost" data-quote-indicative><span><%= t("quote.indicative") %>:</span> <strong><%= quoteView.indicative.amountLabel %></strong> <%= quoteView.indicative.currency %> · <small><%= t("quote.indicativeHint") %></small></div>
       <% } %>
@@ -309,10 +322,10 @@
 }) %></script>
 <datalist id="cargo-container-types"><% ((selectorData && selectorData.containerTypes) || []).forEach((c) => { %><option value="<%= c.key || c.code || c.label %>"><%= c.label || c.key || c.code %></option><% }) %></datalist>
 <template id="quote-row-template"><table><tbody><%- include('partials/quote-fee-row', { row: { category: 'SHIPPING LINE', unit: 1, source: 'manual' }, lang, t, categoryOptions, uomOptions }) %></tbody></table></template>
-<script src="/quote-pricing.js?v=20261106-quote-feedback"></script>
-<script src="/quote-charge-pricing.js?v=20261106-quote-feedback"></script>
-<script src="/quote-rate-card.js?v=20261106-quote-feedback"></script>
-<script src="/quote-rate-card-editor.js?v=20261106-quote-feedback"></script>
-<script src="/quote.js?v=20261106-quote-feedback"></script>
+<script src="/quote-pricing.js?v=20261217-quote-feedback"></script>
+<script src="/quote-charge-pricing.js?v=20261217-quote-feedback"></script>
+<script src="/quote-rate-card.js?v=20261217-quote-feedback"></script>
+<script src="/quote-rate-card-editor.js?v=20261217-quote-feedback"></script>
+<script src="/quote.js?v=20261217-quote-feedback"></script>
 
 <%- include("partials/footer") %>

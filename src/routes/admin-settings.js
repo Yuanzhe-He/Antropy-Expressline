@@ -24,8 +24,10 @@ const {
 } = require("../lib/quote");
 const {
   QUOTE_FEE_CATEGORIES,
+  QUOTE_CURRENCIES,
   getQuoteDefaultCurrency,
   normalizeQuoteFeeTemplates,
+  normalizeDeliveryAddresses,
   validateQuoteFeeTemplates,
   normalizeCargoPricingRules,
   validateCargoPricingRules,
@@ -37,7 +39,7 @@ const FEE_FORM_FIELDS = ["id", "chargeKind", "category", "section", "en", "zh", 
 
 function quoteConfigErrorMessage(code, language) {
   const messages = {
-    invalid_currency_defaults: ["请为每个费用分组选择 USD 或 MXN，不能重复或遗漏分组。", "Selecciona USD o MXN para cada grupo, sin grupos duplicados ni faltantes."],
+    invalid_currency_defaults: ["请为每个费用分组选择 USD、MXN 或 CNY，不能重复或遗漏分组。", "Selecciona USD, MXN o CNY para cada grupo, sin grupos duplicados ni faltantes."],
     invalid_fee_templates: ["费用表单不完整，或超过 100 项。请检查后重试。", "La lista está incompleta o supera 100 cargos. Revisa los datos."],
     invalid_fee_template: ["费用内容无效，请检查后重试。", "El cargo contiene datos no válidos."],
     invalid_fee_template_id: ["费用编号只能包含字母、数字、下划线和连字符，最长 80 字符。", "El identificador admite letras, números, guiones y guiones bajos; máximo 80 caracteres."],
@@ -45,7 +47,7 @@ function quoteConfigErrorMessage(code, language) {
     invalid_fee_template_code: ["官方费用代码最多 100 字符，不能包含换行或控制字符；尚未确认可留空。", "El código oficial admite hasta 100 caracteres, sin saltos de línea ni caracteres de control; puede quedar vacío."],
     invalid_fee_template_label: ["每项费用至少填写中文或英文名称，每个名称最多 200 字符。", "Cada cargo requiere un nombre chino o inglés de hasta 200 caracteres."],
     invalid_fee_template_category: ["请选择有效的费用分组。", "Selecciona un grupo de cargos válido."],
-    invalid_fee_template_currency: ["费用币种只能为 USD 或 MXN。", "La moneda del cargo debe ser USD o MXN."],
+    invalid_fee_template_currency: ["费用币种只能为 USD、MXN 或 CNY。", "La moneda del cargo debe ser USD, MXN o CNY."],
     invalid_fee_template_charge_kind: ["请选择固定费用或发生才收费用。", "Selecciona cargo fijo o cargo si ocurre."],
     invalid_fee_template_section: ["请选择墨西哥段或非墨西哥段。", "Selecciona la sección México o fuera de México."],
     invalid_fee_template_enabled: ["请选择费用的启用状态。", "Selecciona el estado del cargo."],
@@ -170,6 +172,15 @@ function register(app, ctx) {
       let currencyError = "";
       let cargoPricingError = "";
       let rateCardError = "";
+      let addressError = "";
+      // Older forms omit the field. Only an explicit blank clears the address book.
+      if (b.deliveryAddresses !== undefined) {
+        if (typeof b.deliveryAddresses !== "string") {
+          addressError = req.language === "es" ? "Escribe una dirección por línea." : "请每行填写一个常用地址。";
+        } else {
+          quote.settings.deliveryAddresses = normalizeDeliveryAddresses(b.deliveryAddresses.split(/\r\n?|\n/));
+        }
+      }
       if (b.rateCardDefaultsPresent === "1") {
         const hasOneJsonField = typeof b.rateCardDefaults === "string";
         const parsedCards = hasOneJsonField ? parseRateCardsByType(b.rateCardDefaults) : quote.settings.rateCardDefaults;
@@ -206,7 +217,7 @@ function register(app, ctx) {
         }));
         if (categories.length !== QUOTE_FEE_CATEGORIES.length || categories.length !== values.length ||
           new Set(categories).size !== categories.length || categories.some((category) => !QUOTE_FEE_CATEGORIES.includes(category)) ||
-          values.some((value) => !["USD", "MXN"].includes(value))) {
+          values.some((value) => !QUOTE_CURRENCIES.includes(value))) {
           currencyError = "invalid_currency_defaults";
         } else {
           quote.settings.defaultCurrencyByCategory = Object.fromEntries(postedCurrencyRows.map((row) => [row.category, row.value]));
@@ -299,10 +310,10 @@ function register(app, ctx) {
           zh: String(zhs[i] || "").trim(),
         }))
         .filter((n) => n.en || n.zh || n.es);
-      if (cargoError || feeError || currencyError || cargoPricingError || rateCardError) {
+      if (addressError || cargoError || feeError || currencyError || cargoPricingError || rateCardError) {
         res.status(400);
         return renderQuoteSettings(req, res, quote, {
-          rateCardError,
+          rateCardError, addressError,
           cargoError: cargoError ? req.t(`quote.${cargoError}`) : "",
           feeError: feeError ? quoteConfigErrorMessage(feeError, req.language) : "",
           feeErrorCode: feeError,

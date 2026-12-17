@@ -46,6 +46,7 @@
   table.general { width: 100%; border-collapse: collapse; }
   table.general td { border: 1px solid #b9c2cc; padding: 3px 7px; }
   table.general td.k { background: #eef1f8; font-weight: 700; width: 120px; white-space: nowrap; }
+  table.general td.container-list { overflow-wrap: anywhere; }
 
   table.charges { width: 100%; border-collapse: collapse; margin-top: 0; }
   table.charges th { background: #3b4ab0; color: #fff; padding: 4px 6px; font-size: 8px; letter-spacing: 0.03em; border: 1px solid #2f3b8c; text-align: left; }
@@ -77,7 +78,7 @@
   .route-meta b { color: #2f3b8c; }
   .route-meta .ferry { color: #9a5b00; font-weight: 700; }
 
-  .subtotals { display: flex; gap: 22px; margin-top: 8px; font-size: 10px; }
+  .subtotals { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 8px; font-size: 10px; }
   .subtotals b { font-size: 12px; }
   .indicative { color: #6b7785; margin-top: 2px; font-size: 8px; }
 
@@ -92,8 +93,12 @@
 
   .percentage-detail { font-size: 7px; color: #41505f; white-space: normal; overflow-wrap: anywhere; }
   .percentage-price { white-space: normal !important; }
-  .company-stamp { margin-top: 8mm; text-align: right; break-inside: avoid; page-break-inside: avoid; }
-  .company-stamp img { display: inline-block; width: 45mm; height: auto; max-height: 35mm; object-fit: contain; }
+  /* Reserve space beside the notes so a seal does not occupy its own page. */
+  .notes.stamped { display: grid; grid-template-columns: minmax(0, 1fr) 38mm; column-gap: 4mm; }
+  .notes.stamped .band { grid-column: 1 / -1; }
+  .notes.stamped ol { overflow-wrap: anywhere; }
+  .company-stamp { align-self: end; margin-top: 2mm; text-align: right; break-inside: avoid; page-break-inside: avoid; }
+  .company-stamp img { display: inline-block; width: 38mm; height: auto; max-height: 35mm; object-fit: contain; }
   .notes { margin-top: 12px; break-inside: avoid; page-break-inside: avoid; }
   .notes ol { margin: 4px 0 0; padding-left: 16px; orphans: 3; widows: 3; }
   .notes li { margin-bottom: 3px; break-inside: avoid; page-break-inside: avoid; }
@@ -136,6 +141,7 @@
     department: { EN: "DEPARTMENT", ZH: "部门", ES: "DEPARTAMENTO" },
     transport: { EN: "TRANSPORT MODE", ZH: "运输方式", ES: "MODO DE TRANSPORTE" },
     cargo: { EN: "CARGO TYPE", ZH: "装载方式", ES: "TIPO DE CARGA" },
+    containers: { EN: "CONTAINERS", ZH: "箱型及数量", ES: "CONTENEDORES" },
     pol: { EN: "POL", ZH: "起运港", ES: "POL" },
     pod: { EN: "POD", ZH: "目的港", ES: "POD" },
     commodity: { EN: "COMMODITY", ZH: "品名", ES: "MERCANCÍA" },
@@ -147,7 +153,6 @@
     fixedCharges: { EN: "FIXED CHARGES", ZH: "固定费用", ES: "CARGOS FIJOS" },
     contingentCharges: { EN: "CHARGES IF INCURRED", ZH: "发生才收取的费用", ES: "CARGOS SI SE GENERAN" },
     contingentHint: { EN: "For information only. These charges apply only if the stated event occurs and are excluded from this quotation subtotal.", ZH: "仅供提前告知。相应情况实际发生时才收取，不计入本次报价小计。", ES: "Solo informativos. Se cobran únicamente si ocurre la situación indicada y se excluyen del subtotal de esta cotización." },
-    fixedHint: { EN: "Selected fixed charges for the agreed service. AT COST and price ranges remain subject to final confirmation and are excluded from the subtotal.", ZH: "已选定的服务固定费用。AT COST 及区间金额待最终确认，不计入小计。", ES: "Cargos fijos seleccionados del servicio acordado. Los conceptos AT COST y rangos de precio quedan pendientes de confirmación y se excluyen del subtotal." },
     ifIncurredAmount: { EN: "AMOUNT IF INCURRED", ZH: "发生时金额", ES: "IMPORTE SI OCURRE" },
     subtotalLabel: { EN: "FIXED SUBTOTAL", ZH: "固定费用小计", ES: "SUBTOTAL FIJO" },
     indicativeLabel: { EN: "Reference conversion only", ZH: "换汇金额仅供参考", ES: "Conversión solo como referencia" },
@@ -176,6 +181,17 @@
   };
   function L(key) { var m = LBL[key] || {}; return m[labelLang] || m.EN || key; }
   function bilingualLabel(key) { return single ? L(key) : L(key) + " / " + LBL[key].ZH; }
+  // A shipment can describe equipment even when transportation is priced separately.
+  // Use the active snapshot, never infer containers from fee units or a rate card.
+  const containerRows = !longTerm && header.cargoType === "FCL"
+    ? header.cargoPricing?.containers ?? header.cargoPricingByType?.FCL?.containers
+    : null;
+  const containerLabels = Array.isArray(containerRows) ? containerRows
+    .filter((row) => typeof row?.containerType === "string" && row.containerType.trim())
+    .map(({ containerType, quantity }) => {
+      const count = Number(quantity);
+      return containerType.trim() + (Number.isSafeInteger(count) && count > 0 ? " × " + count : "");
+    }) : [];
   function qualificationValue(value, isImporter) {
     var values = isImporter ? {
       own: { EN: "Customer's own import qualification", ZH: "客户自有进口资质", ES: "Padrón propio del cliente" },
@@ -262,6 +278,9 @@
     <tr><td class="k"><%= L("operation") %></td><td><%= header.operation %></td><td class="k"><%= L("incoterm") %></td><td><%= header.incoterm %></td></tr>
     <tr><td class="k"><%= L("department") %></td><td><%= header.department %></td><td class="k"><%= L("transport") %></td><td><%= header.transportMode || "" %></td></tr>
     <tr><td class="k"><%= L("cargo") %></td><td><%= header.cargoTypeLabel || header.cargoType %></td><td class="k"><%= L("pol") %></td><td><%= header.pol %></td></tr>
+    <% if (containerLabels.length) { %>
+      <tr><td class="k"><%= bilingualLabel("containers") %></td><td class="container-list" colspan="3"><%= containerLabels.join(", ") %></td></tr>
+    <% } %>
     <tr><td class="k"><%= L("commodity") %></td><td><%= header.commodity %></td><td class="k"><%= L("pod") %></td><td><%= header.pod %></td></tr>
     <tr><td class="k"><%= L("delivery") %></td><td colspan="3"><%= header.delivery %></td></tr>
     <% ['importerQualification', 'specialImportQualification', 'nomCertification', 'ministryRegistration'].forEach((key) => { %>
@@ -353,7 +372,9 @@
         <tr><td colspan="<%= internal ? 9 : 8 %>" class="charge-heading-cell">
           <% if (secIndex === 0) { %>
             <div class="band <%= contingent ? 'contingent-band' : '' %>"><%= bilingualLabel(contingent ? 'contingentCharges' : 'fixedCharges') %></div>
-            <p class="charge-section-hint"><%= L(contingent ? 'contingentHint' : 'fixedHint') %><% if (!single) { %><br/><span class="zh"><%= LBL[contingent ? 'contingentHint' : 'fixedHint'].ZH %></span><% } %></p>
+            <% if (contingent) { %>
+              <p class="charge-section-hint"><%= L('contingentHint') %><% if (!single) { %><br/><span class="zh"><%= LBL.contingentHint.ZH %></span><% } %></p>
+            <% } %>
           <% } %>
           <div class="charge-section-label"><%= bilingualLabel(sec.section === 'foreign' ? 'secForeign' : 'secMexico') %></div>
         </td></tr>
@@ -425,7 +446,8 @@
     <p class="subtotal-note"><%= bilingualLabel(tax === 'mexico_included' ? 'mexicoTaxIncluded' : tax === 'included' ? 'taxIncluded' : 'taxExcluded') %></p>
   <% } %>
 
-  <div class="notes">
+  <% const stamped = typeof includeStamp !== 'undefined' && includeStamp === true && assets.companyStamp; %>
+  <div class="notes<%= stamped ? ' stamped' : '' %>">
     <div class="band"><%= L("notes") %></div>
     <ol>
       <% notes.forEach((note) => { %>
@@ -436,11 +458,10 @@
         <% } %>
       <% }); %>
     </ol>
+    <% if (stamped) { %>
+      <div class="company-stamp"><img src="<%= assets.companyStamp %>" alt="Express Line Corporation company stamp" /></div>
+    <% } %>
   </div>
-
-  <% if (typeof includeStamp !== 'undefined' && includeStamp === true && assets.companyStamp) { %>
-    <div class="company-stamp"><img src="<%= assets.companyStamp %>" alt="Express Line Corporation company stamp" /></div>
-  <% } %>
 
   <footer class="doc-footer">
     <div class="brand">Express Line Corporation</div>

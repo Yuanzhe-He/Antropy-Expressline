@@ -9,6 +9,8 @@ const {
   QUOTE_DEPARTMENT_OPTIONS,
   QUOTE_GROUP_ORDER,
   QUOTE_INCOTERM_OPTIONS,
+  INSURANCE_NOTE,
+  LEGACY_INSURANCE_NOTE,
   QUOTE_NOTES,
   QUOTE_TEMPLATE_ROWS,
   QUOTE_TEMPLATE_VERSION,
@@ -24,15 +26,22 @@ const {
 const { normalizeCargoPricing, normalizeCargoPricingByType } = require("../../../public/quote-pricing");
 const { normalizeChargePricing } = require("../../../public/quote-charge-pricing");
 const { normalizeQuoteType, normalizeRateCardsByType, createDefaultRateCard } = require("../../../public/quote-rate-card");
-const { QUOTE_CONFIG_VERSION, DEFAULT_QUOTE_FEE_TEMPLATES, DEFAULT_CURRENCY_BY_CATEGORY, upgradeQuoteFeeTemplates, normalizeCargoPricingRules } = require("../quote-config");
+const {
+  QUOTE_CONFIG_VERSION, QUOTE_CURRENCIES, DEFAULT_QUOTE_FEE_TEMPLATES, DEFAULT_CURRENCY_BY_CATEGORY,
+  upgradeQuoteFeeTemplates, upgradeDecemberQuoteRows, normalizeCargoPricingRules, normalizeDeliveryAddresses,
+} = require("../quote-config");
+
+function normalizeQuoteCurrency(value, fallback = "MXN") {
+  const code = String(value || "").trim().toUpperCase();
+  return QUOTE_CURRENCIES.includes(code) ? code : fallback;
+}
 
 function normalizeQuoteLineItem(item = {}, fallbackId) {
   const chargePricing = normalizeChargePricing(item);
   const atCost =
     Boolean(item.isAtCost) ||
     String(item.unitPrice ?? "").trim().toUpperCase() === "AT COST";
-  const cur = String(item.currency || "").trim().toUpperCase();
-  const currency = cur === "USD" ? "USD" : cur === "MXN" ? "MXN" : atCost ? "" : "MXN";
+  const currency = normalizeQuoteCurrency(item.currency, atCost ? "" : "MXN");
   const source = ["calc", "manual", "atcost"].includes(item.source)
     ? item.source
     : atCost
@@ -136,6 +145,8 @@ function normalizeQuoteHeader(header = {}) {
           }))
           .filter((f) => f.label)
       : [],
+    ...(typeof header.legacyInsuranceNoteId === "string" && header.legacyInsuranceNoteId
+      ? { legacyInsuranceNoteId: header.legacyInsuranceNoteId } : {}),
   };
 }
 
@@ -214,14 +225,18 @@ function normalizeQuoteModuleData(moduleData = {}) {
     if (local) local.conceptEn = "Shipping line local charge";
   }
   const rateCardDefaults = normalizeRateCardsByType(settingsIn.rateCardDefaults);
+  const upgradeDecember = Number(settingsIn.feeTemplateConfigVersion || 0) < 4;
   for (const type of ["FCL", "LCL", "BBK", "AIR"]) {
     // Presets initialize only missing cards. In particular, an intentionally
     // emptied matrix and every historical draft remain independent snapshots.
     if (!Object.prototype.hasOwnProperty.call(rateCardDefaults, type)) {
       rateCardDefaults[type] = createDefaultRateCard(type, feeTemplates);
+    } else if (upgradeDecember) {
+      upgradeDecemberQuoteRows(rateCardDefaults[type].rows);
     }
   }
-  const defaultCurrencyByCategory = Object.fromEntries(Object.entries(DEFAULT_CURRENCY_BY_CATEGORY).map(([category, fallback]) => [category, ["MXN", "USD"].includes(settingsIn.defaultCurrencyByCategory?.[category]) ? settingsIn.defaultCurrencyByCategory[category] : fallback]));
+  const defaultCurrencyByCategory = Object.fromEntries(Object.entries(DEFAULT_CURRENCY_BY_CATEGORY)
+    .map(([category, fallback]) => [category, normalizeQuoteCurrency(settingsIn.defaultCurrencyByCategory?.[category], fallback)]));
   const templateVersion = parseNumber(settingsIn.templateVersion, 0);
   const seedTemplate =
     templateVersion < QUOTE_TEMPLATE_VERSION ||
@@ -229,6 +244,23 @@ function normalizeQuoteModuleData(moduleData = {}) {
     !moduleData.templateRows.length;
   const seedNotes = !Array.isArray(moduleData.notes) || !moduleData.notes.length;
   const notes = (seedNotes ? QUOTE_NOTES : moduleData.notes).map((note, index) => normalizeQuoteNote(note, `note-${index + 1}`));
+  const drafts = (Array.isArray(moduleData.drafts) ? moduleData.drafts : []).map(
+    (draft, index) => normalizeQuoteDraft(draft, `q-${index + 1}`)
+  );
+  if (upgradeDecember) {
+    // Match the complete previous system wording, including empty Spanish.
+    // A changed translation or an intentional later reset is a custom clause.
+    const insurance = notes.find((note) => seedNotes ? note.en === INSURANCE_NOTE.en
+      : Object.entries(LEGACY_INSURANCE_NOTE).every(([lang, text]) => note[lang] === text));
+    if (insurance) {
+      Object.assign(insurance, INSURANCE_NOTE);
+      for (const draft of drafts) {
+        if (draft.noteIds.includes(insurance.id) || (!draft.header.notesSelectionExplicit && !draft.noteIds.length)) {
+          draft.header.legacyInsuranceNoteId = insurance.id;
+        }
+      }
+    }
+  }
   if (Number(settingsIn.taxDisclaimerPolicyVersion || 0) < 1) {
     // Only replace the exact provisional system wording tied to the removed
     // dual-currency tax block. Business-authored terms remain untouched.
@@ -246,10 +278,8 @@ function normalizeQuoteModuleData(moduleData = {}) {
 
   return {
     settings: {
-      defaultQuoteCurrency: normalizeCurrencyCode(
-        settingsIn.defaultQuoteCurrency,
-        "MXN"
-      ),
+      defaultQuoteCurrency: normalizeQuoteCurrency(settingsIn.defaultQuoteCurrency),
+      deliveryAddresses: normalizeDeliveryAddresses(settingsIn.deliveryAddresses),
       quoteNumberPrefix:
         typeof settingsIn.quoteNumberPrefix === "string"
           ? settingsIn.quoteNumberPrefix
@@ -278,9 +308,7 @@ function normalizeQuoteModuleData(moduleData = {}) {
       (row, index) => normalizeQuoteLineItem(row, `tpl-${index + 1}`)
     ),
     notes,
-    drafts: (Array.isArray(moduleData.drafts) ? moduleData.drafts : []).map(
-      (draft, index) => normalizeQuoteDraft(draft, `q-${index + 1}`)
-    ),
+    drafts,
   };
 }
 

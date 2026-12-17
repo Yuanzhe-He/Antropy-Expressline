@@ -52,6 +52,7 @@ const {
   buildInitialLineItems,
   reconcileLineItemsForMode,
   computeQuoteTotals,
+  quoteNotesForHeader,
   groupRowsForRender,
   groupRowsBySection,
   generateQuoteNumber,
@@ -59,7 +60,7 @@ const {
 } = require("./quote");
 const { ensureArray, parseWholeNumber } = require("./rule-engine");
 const { parseCargoPricing, parseCargoPricingByType, cargoCalculation, buildCargoChargeRows, activeQuoteRows, historicalQuoteCargoType } = require("./quote-workflow");
-const { normalizeCargoPricingRules } = require("./quote-config");
+const { normalizeCargoPricingRules, QUOTE_CURRENCIES } = require("./quote-config");
 const { normalizeQuoteType, normalizeRateCardsByType, parseRateCardsByType, createDefaultRateCard, buildRateCardView } = require("../../public/quote-rate-card");
 const {
   formatTerminalMixSummary,
@@ -994,7 +995,7 @@ function assembleQuoteView(quoteModule, formData, shippingData) {
     indicative: totals.indicative,
     dualTotals: totals.dualTotals,
     route,
-    notes: filterTaxNotes(selectQuoteNotes(quoteModule.notes, formData.noteIds), formData.header.taxTreatment),
+    notes: filterTaxNotes(selectQuoteNotes(quoteNotesForHeader(quoteModule.notes, formData.header), formData.noteIds), formData.header.taxTreatment),
     language: formData.language || "",
   };
 }
@@ -1043,6 +1044,7 @@ function buildQuoteFormData(quoteModule, body = {}, options = {}) {
     } else cargoTypes.push({ code: historicalCode, label: existingDraft.header.cargoTypeLabel || historicalCode, enabled: true });
   }
   const header = parseQuoteHeader(body, cargoTypes);
+  if (existingDraft?.header?.legacyInsuranceNoteId) header.legacyInsuranceNoteId = existingDraft.header.legacyInsuranceNoteId;
   if (!hasPostedRows && !existingDraft) {
     if (body.taxTreatment === undefined) header.taxTreatment = "mexico_included";
     if (body.includeStamp === undefined) header.includeStamp = true;
@@ -1132,10 +1134,10 @@ function renderQuoteWorkbench(req, res, payload) {
       quoteTemplates: payload.quoteModule.settings?.feeTemplates || [],
       quoteView: payload.quoteView,
       formData: payload.formData,
-      quoteNotes: payload.quoteModule.notes || [],
+      quoteNotes: quoteNotesForHeader(payload.quoteModule.notes, payload.formData.header),
       selectorData: payload.selectorData,
       feeCodes: payload.feeCodes,
-      currencyOptions: CURRENCY_OPTIONS,
+      currencyOptions: QUOTE_CURRENCIES.map((code) => ({ code, label: code })),
       headerOptions: {
         department: QUOTE_DEPARTMENT_OPTIONS,
         transportMode: QUOTE_TRANSPORT_MODE_OPTIONS,

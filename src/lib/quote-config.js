@@ -1,6 +1,6 @@
 "use strict";
 
-const QUOTE_CONFIG_VERSION = 3;
+const QUOTE_CONFIG_VERSION = 4;
 const { normalizeChargePricing } = require("../../public/quote-charge-pricing");
 const QUOTE_FEE_CATEGORIES = Object.freeze([
   "OCEAN FREIGHT", "PORT OF ORIGIN", "SHIPPING LINE", "PORT FEES",
@@ -9,7 +9,7 @@ const QUOTE_FEE_CATEGORIES = Object.freeze([
 const DEFAULT_CURRENCY_BY_CATEGORY = Object.freeze(Object.fromEntries(
   QUOTE_FEE_CATEGORIES.map((category) => [category, category === "SHIPPING LINE" ? "USD" : "MXN"]),
 ));
-const CURRENCIES = ["USD", "MXN"];
+const CURRENCIES = Object.freeze(["USD", "MXN", "CNY"]);
 const CARGO_TYPES = ["FCL", "LCL", "BBK", "AIR"];
 const CARGO_PRICING_TYPES = Object.freeze(["LCL", "BBK", "AIR"]);
 const CARGO_PRICING_METHODS = Object.freeze(["raw_max", "volumetric", "manual"]);
@@ -24,6 +24,12 @@ function getQuoteDefaultCurrency(category, settings = {}) {
     ? (settings.defaultCurrencyByCategory || settings) : {};
   const value = Object.prototype.hasOwnProperty.call(values, category) ? values[category] : "";
   return CURRENCIES.includes(value) ? value : (DEFAULT_CURRENCY_BY_CATEGORY[category] || "MXN");
+}
+
+function normalizeDeliveryAddresses(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((address) => typeof address === "string")
+    .map((address) => address.trim()).filter(Boolean))];
 }
 
 function template(id, category, conceptEn, conceptZh, price, currency, unitOfMeasure, remark, extra = {}) {
@@ -58,6 +64,12 @@ const NOVEMBER_QUOTE_FEE_TEMPLATES = Object.freeze([
   }),
 ]);
 
+// These rows retain numeric bounds for the indicative range. Switching on the
+// unpriced isAtCost mode would erase the lower bound on the next draft save.
+const LEGACY_CLEANING_REMARK = "Charged by the shipping line designated yard, depending on container condition. Usually MXN 800–2,000/container before VAT. 由船公司指定堆场收取，具体费用根据集装箱实际状况确定，通常为 800–2,000 墨西哥比索/柜（未含税）。";
+const LEGACY_INSPECTION_REMARK = "海关查验费由码头收取，金额未含税。Charged by the terminal before VAT.";
+const AT_COST_REMARK = "AT COST. Indicative range only. 实报实销，区间仅供参考。";
+
 const DEFAULT_QUOTE_FEE_TEMPLATES = Object.freeze([
   template("pre-inspection", "CUSTOMS CLEARANCE", "Pre-inspection Fee", "预检费", 350, "USD", "container",
     "Recommended, speeds up customs clearance. 建议做，加速通关。", { selectionRequired: true }),
@@ -67,7 +79,7 @@ const DEFAULT_QUOTE_FEE_TEMPLATES = Object.freeze([
     "Including AMS fee (AMS filing to the Mexican tax authority, not the AMS filed by origin booking). 含 AMS 费用，这个 AMS 不是国内订舱发的 AMS，是向墨西哥税局申报的 AMS。"),
   template("customs-service", "CUSTOMS CLEARANCE", "Customs Clearance Service Fee", "HONORARIOS（清关服务费）", 7000, "MXN", "container",
     "Multiple customs declarations per container will be charged separately. 如一个集装箱涉及多份报关单，则按实际报关单数量分别计费。"),
-  template("mv-filing", "CUSTOMS CLEARANCE", "MV Electronic Filing Fee", "MV 电子货值申报费", 1500, "MXN", "container",
+  template("mv-filing", "CUSTOMS CLEARANCE", "MV Electronic Filing Fee", "MV 电子货值申报费", 1500, "MXN", "bl",
     "Fee applies if we handle the declaration; no fee if you do it yourself. 如贵司委托我司申报则收取，贵司自己申报则不收取。", { selectionRequired: true }),
   template("terminal-handling", "PORT FEES", "Terminal Handling Fee", "码头费", 16000, "MXN", "container",
     "Estimated cost. Actual cost, terminal invoice to be provided. 报价费用为预估，实报实销，提供码头发票。"),
@@ -76,10 +88,10 @@ const DEFAULT_QUOTE_FEE_TEMPLATES = Object.freeze([
   template("transport-full", "TRANSPORTATION", "Transportation (Full)", "拖车费（Full）", 75000, "MXN", "container",
     "Full, cargo weight ≤ 20 tons. 双拖，货重 20 吨以下。", { unit: 2, defaultQuantity: 2, selectionRequired: true }),
   template("container-cleaning", "SHIPPING LINE", "Container Cleaning Fee", "集装箱清洁费", 800, "MXN", "container",
-    "Charged by the shipping line designated yard, depending on container condition. Usually MXN 800–2,000/container before VAT. 由船公司指定堆场收取，具体费用根据集装箱实际状况确定，通常为 800–2,000 墨西哥比索/柜（未含税）。",
+    `${AT_COST_REMARK} ${LEGACY_CLEANING_REMARK}`,
     { chargeKind: "contingent", unitPriceMax: 2000 }),
   template("customs-inspection", "CUSTOMS CLEARANCE", "Customs Inspection Fee", "海关查验费", 8000, "MXN", "container",
-    "海关查验费由码头收取，金额未含税。Charged by the terminal before VAT.",
+    `${AT_COST_REMARK} ${LEGACY_INSPECTION_REMARK}`,
     { chargeKind: "contingent", unitPriceMax: 10000, sourceNote: `${SOURCE_NOTE} Price column: 8,000–10,000; original remark: 8000–1000. Bill to confirm the discrepancy.` }),
   template("terminal-to-yard", "TRANSPORTATION", "Operation Fee from Terminal to Container Yard", "码头到堆场的操作费", 9000, "MXN", "container",
     "Temporary storage at the truck yard if the container cannot be received. Includes terminal-to-yard drayage and yard handlings. 集装箱从码头提出后，如贵司暂时无法收货，暂存于车队堆场。该费用包含码头至堆场短驳费及堆场操作费。",
@@ -182,10 +194,27 @@ function normalizeQuoteFeeTemplates(value) {
   return rows;
 }
 
+// Applies to normalized admin templates and rate-card defaults only, never
+// existing quotes. Retain the operator's prices, variants and other settings.
+function upgradeDecemberQuoteRows(rows) {
+  for (const row of rows) {
+    if (!["mv-filing", "container-cleaning", "customs-inspection"].includes(row.id)) continue;
+    const standard = DEFAULT_QUOTE_FEE_TEMPLATES.find((entry) => entry.id === row.id);
+    if (!["category", "conceptEn", "conceptZh", "section", "chargeKind"].every((key) => row[key] === standard[key])) continue;
+    if (row.id === "mv-filing") {
+      if (row.unitOfMeasure === "container") row.unitOfMeasure = standard.unitOfMeasure;
+    } else {
+      const oldRemark = row.id === "container-cleaning" ? LEGACY_CLEANING_REMARK : LEGACY_INSPECTION_REMARK;
+      if (row.remark === oldRemark) row.remark = standard.remark;
+    }
+  }
+}
+
 // Upgrade only a nonempty configured library. Custom/disabled matching rows win,
 // and historical quotes and rate cards remain independent snapshots.
 function upgradeQuoteFeeTemplates(value, configVersion) {
   const rows = normalizeQuoteFeeTemplates(value);
+  if (Number(configVersion || 0) < 4) upgradeDecemberQuoteRows(rows);
   if (Number(configVersion || 0) >= 3 || !rows.length) return rows;
   const fold = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
   const aliases = {
@@ -236,6 +265,9 @@ function validateQuoteFeeTemplates(value) {
 
 module.exports = {
   QUOTE_CONFIG_VERSION,
+  QUOTE_CURRENCIES: CURRENCIES,
+  normalizeDeliveryAddresses,
+  upgradeDecemberQuoteRows,
   QUOTE_FEE_CATEGORIES,
   DEFAULT_CURRENCY_BY_CATEGORY,
   getQuoteDefaultCurrency,

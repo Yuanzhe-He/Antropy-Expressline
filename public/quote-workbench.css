@@ -61,6 +61,29 @@
 .quote-shell .quote-translations { margin-top: .18rem; }
 .quote-shell .quote-translations summary { cursor: pointer; color: var(--quote-muted); font-size: .67rem; width: fit-content; }
 .quote-shell .quote-translations label { display: grid; grid-template-columns: 45px 1fr; gap: .3rem; align-items: center; margin-top: .3rem; font-size: .66rem; }
+.quote-shell .quote-language-choices { display: flex; flex-wrap: wrap; gap: .25rem .65rem; margin-top: .25rem; }
+.quote-shell .quote-language-choices label { display: inline-flex; gap: .3rem; align-items: center; cursor: pointer; min-height: 24px; color: var(--quote-muted); font-size: .7rem; }
+.quote-shell .quote-language-field { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: .2rem; margin-top: .25rem; font-size: .68rem; }
+.quote-shell .quote-code-list {
+  position: fixed; z-index: 100; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+  background: var(--quote-surface); border-radius: 6px; border: 1px solid var(--quote-line); box-shadow: 0 6px 18px #08122138;
+  font-size: .8rem; padding: .25rem; width: min(360px, calc(100vw - 24px)); line-height: 1.35;
+}
+.quote-shell .quote-code-list [role="option"] { display: grid; grid-template-columns: minmax(5rem, 1fr) 3fr; gap: .5rem; padding: .5rem; cursor: pointer; overflow-wrap: anywhere; }
+.quote-shell .quote-code-list [role="option"]:hover,
+.quote-shell .quote-code-list [aria-selected="true"] { background: color-mix(in srgb, var(--quote-accent) 18%, transparent); }
+.quote-shell .quote-code-list strong { color: var(--quote-accent); }
+.quote-shell .quote-code-list small { display: block; color: var(--quote-muted); }
+/* Match the selected option even when a draft, template or rate card changes it programmatically. */
+.quote-shell select:has(> option[value="USD"]:checked) { color: #614600; background: #ffec98; border-color: #d2a728; }
+.quote-shell select:has(> option[value="MXN"]:checked) { color: #07492b; background: #adf0c7; border-color: #42ac76; }
+.quote-shell select:has(> option[value="CNY"]:checked) { color: #7c1219; background: #ffc3c3; border-color: #db6569; }
+.quote-shell select:has(> option[value="CNY"]) { font-weight: 650; transition: none; }
+.quote-shell select:has(> option[value="CNY"]:checked, > option[value="USD"]:checked, > option[value="MXN"]:checked) { color-scheme: light; }
+.quote-shell select:has(> option[value="CNY"]) option[value=""] { color: #1f2937; background: #fff; }
+.quote-shell select option[value="USD"] { color: #614600; background: #ffec98; }
+.quote-shell select option[value="MXN"] { color: #07492b; background: #adf0c7; }
+.quote-shell select option[value="CNY"] { color: #7c1219; background: #ffc3c3; }
 .quote-shell .quote-source-pill { display: flex; align-items: center; gap: .3rem; width: 83px; padding-top: .4rem; font-size: .66rem; color: var(--quote-muted); line-height: 1.3; }
 .quote-shell .quote-range-label { display: block; font-size: .69rem; color: var(--quote-muted); margin-top: .2rem; }
 .quote-shell .quote-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-top: .6rem; }

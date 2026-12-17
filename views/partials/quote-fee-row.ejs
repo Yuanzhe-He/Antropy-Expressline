@@ -4,17 +4,23 @@
     <option value="foreign" <%= row.section === 'foreign' ? 'selected' : '' %>><%= t('quote.sectionForeign') %></option>
     <option value="mexico" <%= row.section !== 'foreign' ? 'selected' : '' %>><%= t('quote.sectionMexico') %></option>
   </select></td>
-  <td><input type="text" name="li_code[]" value="<%= row.code || '' %>" list="fee-codes" data-quote-code aria-label="<%= t('quote.colCode') %>" /></td>
+  <td><input type="text" name="li_code[]" value="<%= row.code || '' %>" list="fee-codes" data-quote-code autocomplete="off"
+    aria-label="<%= t('quote.colCode') %>" placeholder="<%= feeText('代码或名称', 'Buscar') %>"
+    title="<%= feeText('输入代码或中英西文名称，选中后带入费用名称，保留原有价格。', 'Busque por código o concepto en español, inglés o chino. Al seleccionar, se conservan los precios.') %>" /></td>
   <td><select name="li_category[]" aria-label="<%= t('quote.colCategory') %>">
     <% categoryOptions.forEach((cat) => { %><option value="<%= cat %>" <%= row.category === cat ? 'selected' : '' %>><%= cat %></option><% }) %>
   </select></td>
   <td class="concept-cell">
     <input type="text" name="li_concept<%= activeConcept %>[]" value="<%= row['concept' + activeConcept] || '' %>" placeholder="<%= conceptLabels[activeConcept] %>" aria-label="<%= t('quote.colConcept') %> · <%= conceptLabels[activeConcept] %>" />
-    <details class="quote-translations"><summary><%= lang === 'zh' ? '其他语言' : 'Otros idiomas' %></summary>
-      <% concepts.filter((c) => c !== activeConcept).forEach((c) => { %>
-        <label><span><%= conceptLabels[c] %></span><input type="text" name="li_concept<%= c %>[]" value="<%= row['concept' + c] || '' %>" placeholder="<%= conceptLabels[c] %>" /></label>
+    <% const translations = concepts.filter((c) => c !== activeConcept); %>
+    <div class="quote-language-choices" role="group" aria-label="<%= feeText('显示其他语言输入框', 'Mostrar campos en otros idiomas') %>">
+      <% translations.forEach((c) => { %>
+        <label><input type="checkbox" data-quote-language="<%= c %>" /><span><%= conceptLabels[c] %></span></label>
       <% }) %>
-    </details>
+    </div>
+    <% translations.forEach((c) => { %>
+      <label class="quote-language-field" data-quote-language-field="<%= c %>" hidden><span><%= conceptLabels[c] %></span><input type="text" name="li_concept<%= c %>[]" value="<%= row['concept' + c] || '' %>" placeholder="<%= conceptLabels[c] %>" /></label>
+    <% }) %>
   </td>
   <td><input type="number" min="0" step="any" name="li_unit[]" value="<%= row.unit == null ? '' : row.unit %>" data-quote-unit aria-label="<%= t('quote.colQty') %>" /></td>
   <td><input type="text" name="li_uom[]" value="<%= row.unitOfMeasure || '' %>" list="quote-fee-units" aria-label="<%= t('quote.colUom') %>" placeholder="shipment" data-quote-uom /><small class="quote-unit-label" data-quote-unit-label><%= row.unitOfMeasure === 'shipment' ? feeText('按票', 'Por embarque') : '' %></small></td>
@@ -36,6 +42,7 @@
     <option value="" <%= !row.currency ? 'selected' : '' %>>—</option>
     <option value="MXN" <%= row.currency === 'MXN' ? 'selected' : '' %>>MXN</option>
     <option value="USD" <%= row.currency === 'USD' ? 'selected' : '' %>>USD</option>
+    <option value="CNY" <%= row.currency === 'CNY' ? 'selected' : '' %>>CNY</option>
   </select></td>
   <td class="quote-total-cell" data-quote-rowtotal><%= row.totalLabel || '—' %></td>
   <td><input type="text" name="li_remark[]" value="<%= row.remark || '' %>" title="<%= row.remark || '' %>" aria-label="<%= t('quote.colRemark') %>" /></td>

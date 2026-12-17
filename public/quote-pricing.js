@@ -6,7 +6,7 @@
 
   const MAX_ROWS = 100;
   const MAX_NUMBER = Number.MAX_SAFE_INTEGER;
-  const CURRENCIES = ["USD", "MXN"];
+  const CURRENCIES = ["USD", "MXN", "CNY"];
   const CARGO_TYPES = ["FCL", "LCL", "BBK", "AIR"];
   const METHODS = ["raw_max", "volumetric", "manual"];
   const PACKAGE_FIELDS = ["lengthCm", "widthCm", "heightCm", "packageCount", "weightKg", "weightCount"];
