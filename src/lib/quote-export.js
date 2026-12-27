@@ -72,7 +72,7 @@ function resolveQuoteNumber(quoteModule, formData, body = {}) {
 // Other sentences (insurance, FX, validity) remain in the same business note.
 function conflictingTaxSentence(sentence, treatment) {
   const text = sentence.toLowerCase();
-  const taxWord = /\bvat\b|\biva\b|tax(?:es)?\b|impuesto|增值税|含税|加税|未税/.test(text);
+  const taxWord = /\bvat\b|\biva\b|tax(?:es)?\b|impuesto|增值税|含税|加税|未税|税金|税费/.test(text);
   if (!taxWord) return false;
   const foreignScope = /\borigin\b|\bforeign\b|\bchina\b|fuera de m[ée]xico|origen|境外|起运|中国|国外/.test(text);
   const mexicoScope = /mexic|m[ée]xico|墨西哥/.test(text);
@@ -82,16 +82,19 @@ function conflictingTaxSentence(sentence, treatment) {
   // never disappear just because the two words occur in one saved note.
   const businessCondition = /insurance|insured|seguro|保险|保额/.test(text);
   if (businessCondition) return false;
-  const generalPrices = /(?:all|above|these|quoted|entered|our|the)\s+prices|prices\s+(?:are|include|exclude)|上述价格|本报价|所有价格|报价.*(?:含税|加税)|precios|tarifas/.test(text);
-  const taxSubject = /^\s*(?:(?:a|an|the)\s+)?(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax(?:es)?|impuestos|增值税|税费|开票|结算|另加)/.test(text);
+  const generalPrices = /(?:all|above|these|quoted|entered|our|the)\s+prices|prices\s+(?:are|include|exclude)|(?:上述|以上)(?:价格|报价)|本报价|所有价格|报价.*(?:含税|加税)|precios|tarifas/.test(text);
+  const taxSubject = /^\s*(?:(?:\+|plus|m[áa]s)\s*)?(?:(?:a|an|the|el|los)\s+)?(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax(?:es)?|impuestos|增值税|税费|税金|开票|结算|另加)/.test(text);
   const currencyPrice = /(?:mxn|usd|比索|美金).*(?:price|价|vat|iva|税)/.test(text);
   if (!generalPrices && !taxSubject && !mexicoScope && !currencyPrice) return false;
   const negative = /(?:exclud\w*|exclusive\s+of|not\s+includ\w*|no\s+incluy\w*|sin)\s+(?:(?:applicable|local|mexican|any|all|el|los)\s+)*(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax\w*|impuesto\w*)|(?:vat|iva|tax\w*)\s+(?:is|are)?\s*not\s+included|不含(?:适用的?|墨西哥)?(?:增值)?税|未含(?:增值)?税|未税/.test(text);
   const positiveText = text.replace(/(?:does\s+not|do\s+not|not|no)\s+includ\w*/g, "");
   const positive = /\binclud(?:e|es|ed|ing)\s+(?:(?:applicable|local|mexican|any|all|el|los)\s+)*(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax\w*|impuesto\w*)|\bcon\s+(?:iva|impuesto)|已含(?:适用的?|墨西哥)?(?:增值)?税|包含.*税/.test(positiveText);
   const added = /(?:vat|iva|tax\w*).{0,25}\b(?:added|additional|charged)\b|\b(?:added|additional)\b.{0,25}(?:vat|iva|tax\w*)|另加|另收/.test(text);
-  if (treatment === "mexico_included") return negative || added || (positive && !mexicoScope);
-  if (treatment === "included") return negative || added;
+  // "Precios más IVA", "+ IVA", "El IVA se cobra aparte", "税金另计": the same blanket claim in other words.
+  // Only for the quote as a whole. "Container cleaning MXN 800 plus VAT" is one charge's own condition and stays.
+  const onTop = (generalPrices || taxSubject) && /(?:\+|\bplus\b|\bm[áa]s\b)\s*(?:(?:the|el|los)\s+)?(?:\d+(?:\.\d+)?%\s*)?(?:vat|iva|tax\w*|impuestos?)|(?:vat|iva|tax\w*|impuestos?)\s+(?:(?:se\s+cobran?|se\s+factura|van?|is|are|will\s+be|billed|charged)\s+)*(?:aparte|por\s+separado|separately|extra)|税(?:金|费)?(?:另计|另算|另付|自理)/.test(text);
+  if (treatment === "mexico_included") return negative || added || onTop || (positive && !mexicoScope);
+  if (treatment === "included") return negative || added || onTop;
   return positive;
 }
 

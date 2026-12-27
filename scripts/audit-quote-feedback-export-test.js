@@ -88,6 +88,13 @@ async function main() {
     assert.equal(filterTaxNotes([{ en: "A 16% VAT will be added at invoicing." }], "excluded")[0].en, "A 16% VAT will be added at invoicing.");
     assert.equal(filterTaxNotes([{ en: "A 16% VAT will be added to insurance at invoicing." }], "mexico_included")[0].en, "A 16% VAT will be added to insurance at invoicing.");
     assert.equal(filterTaxNotes([{ en: "A 16% VAT will be added to origin prices at invoicing." }], "mexico_included")[0].en, "A 16% VAT will be added to origin prices at invoicing.");
+    for (const [lang, clause] of [["es", "Precios más IVA."], ["es", "+ IVA"], ["es", "El IVA se cobra aparte."], ["zh", "以上价格不含税。"], ["zh", "税金另计。"], ["en", "Prices are plus VAT."]]) {
+      assert.deepEqual(filterTaxNotes([{ [lang]: clause }], "mexico_included"), [], `${clause} contradicts an included quote`);
+      assert.deepEqual(filterTaxNotes([{ [lang]: clause }], "included"), [], clause);
+      assert.equal(filterTaxNotes([{ [lang]: clause }], "excluded")[0][lang], clause);
+    }
+    assert.equal(filterTaxNotes([{ es: "Precios más IVA. Vigencia de 30 días." }], "mexico_included")[0].es, "Vigencia de 30 días.");
+    for (const own of ["Container cleaning MXN 800–2,000 plus VAT.", "Seguro de carga 0.25% más IVA.", "Cargos en origen más impuestos locales."]) assert.equal(filterTaxNotes([{ en: own }], "mexico_included")[0].en, own);
     assert.equal(notes.length, 3);
     assert.equal(filterTaxNotes(notes, "unspecified"), notes);
     assert.deepEqual(filterTaxNotes(notes, "excluded").map((n) => n.id), ["old", "insurance"]);
