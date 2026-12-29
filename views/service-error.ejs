@@ -1,0 +1,14 @@
+<%- include("partials/header", { pageTitle, currentPath, currentArea, currentModuleKey, currentModule, user, userRoleLabel, flash, lang, t, languageOptions, languageReturnTo, modules }) %>
+<section class="panel panel-narrow panel-centered">
+  <div
+    class="empty-state"
+    data-service-error
+    data-error-title="<%= t("system.serviceErrorTitle") %>"
+    data-error-description="<%= t("system.serviceErrorDescription") %>"
+  >
+    <p class="eyebrow"><%= statusCode %></p>
+    <h2><%= t("system.serviceErrorTitle") %></h2>
+    <p><%= t("system.serviceErrorDescription") %></p>
+  </div>
+</section>
+<%- include("partials/footer") %>

@@ -14,6 +14,7 @@ const { startExchangeRateScheduler } = require("./lib/exchange-rate-scheduler");
 const { attachUser, requireAuth } = require("./middleware/auth");
 const { languageMiddleware } = require("./middleware/i18n");
 const { safeJsonLocals, flashMiddleware } = require("./middleware/locals");
+const { serviceErrorHandler } = require("./middleware/service-error");
 const { buildRuleId } = require("./lib/rule-engine");
 const { buildHandoverFormData } = require("./lib/handover-forms");
 const views = require("./lib/views");
@@ -92,6 +93,10 @@ function createApp({ sessionStore = new BoundedSessionStore() } = {}) {
       })
     );
   });
+
+  // Must stay last: turns any error thrown above into the "contact the
+  // administrator" page.
+  app.use(serviceErrorHandler);
 
   return app;
 }
