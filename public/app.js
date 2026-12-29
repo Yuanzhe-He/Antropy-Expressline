@@ -429,6 +429,7 @@
       breakdownSlot.innerHTML = "";
     }
     setSubmitState(form, submitter, true);
+    let serviceError = null;
 
     try {
       const response = await fetch(submitter?.formAction || form.action, {
@@ -450,6 +451,7 @@
           window.location.assign(response.url);
           return true;
         }
+        serviceError = nextDocument.querySelector("[data-service-error]");
         throw new Error("Missing calculator results panel.");
       }
 
@@ -465,8 +467,12 @@
     } catch (_error) {
       const currentPanel = getResultsPanel();
       if (currentPanel) {
-        const title = currentPanel.dataset.errorTitle || "Calculation failed";
+        const title =
+          serviceError?.dataset.errorTitle ||
+          currentPanel.dataset.errorTitle ||
+          "Calculation failed";
         const description =
+          serviceError?.dataset.errorDescription ||
           currentPanel.dataset.errorDescription ||
           "Please check the input and calculate again.";
         currentPanel.classList.remove("is-loading");

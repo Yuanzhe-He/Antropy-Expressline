@@ -45,6 +45,11 @@ function buildPoolConfig() {
     throw new Error("DATABASE_URL is required for Postgres storage");
   }
 
+  // Without this limit an unanswered connection attempt waits forever and the
+  // user sees an endless spinner instead of the error page.
+  const connectionTimeoutMillis = Number(
+    process.env.DATABASE_CONNECT_TIMEOUT_MS || 10000
+  );
   const url = new URL(process.env.DATABASE_URL);
   if (
     url.searchParams.get("sslmode") &&
@@ -54,6 +59,7 @@ function buildPoolConfig() {
     return {
       connectionString: url.toString(),
       max: Number(process.env.DATABASE_POOL_MAX || 5),
+      connectionTimeoutMillis,
       ssl: { rejectUnauthorized: false },
     };
   }
@@ -61,12 +67,18 @@ function buildPoolConfig() {
   return {
     connectionString: process.env.DATABASE_URL,
     max: Number(process.env.DATABASE_POOL_MAX || 5),
+    connectionTimeoutMillis,
   };
 }
 
 function getPool() {
   if (!pool) {
     pool = new Pool(buildPoolConfig());
+    // The database can drop an idle connection (restart, pause). pg reports that
+    // as an "error" event on the pool; with no listener Node exits the process.
+    pool.on("error", (error) => {
+      console.error(`[DB] idle connection dropped: ${error.message}`);
+    });
   }
   return pool;
 }

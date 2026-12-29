@@ -19,6 +19,18 @@ Only record lessons that may change future behavior.
 - landed_in:
 - next_action:
 
+## 2026-12-29 - No error handler + no pool "error" listener: a database outage showed raw error output, hung, or killed the process
+
+- source_type: user-feedback
+- task_type: friendly error page before moving the Supabase org to the Free plan
+- domain: Express error handling, pg Pool
+- trigger: Chandler asked for a simple "contact the administrator" message in case a Free-plan limit is ever hit.
+- incident_or_feedback: reproduced locally against fake database servers. Unreachable database = Express's default error output (stack trace outside production); a server that accepts but never answers = endless spinner (pg has no connection limit by default); an idle connection dropped by the server = uncaught pool "error" event and the whole Node process exits.
+- lesson: an outage page needs three parts, not one: the last error handler, `connectionTimeoutMillis`, and `pool.on("error")`. The calculators submit with fetch, so they need the message inside the results panel (`[data-service-error]`), otherwise the user is told to check their input.
+- scope: project
+- landed_in: src/middleware/service-error.js, views/service-error.ejs, src/lib/db/index.js, public/app.js, scripts/audit-service-error-page-test.js
+- next_action: none
+
 ## 2026-07-13 - ZIM special demurrage tiers landed (ticket #3 closed); fixture leaf diff is the real out-of-scope gate
 
 - source_type: project-incident

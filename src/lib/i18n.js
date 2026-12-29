@@ -741,6 +741,8 @@ const MESSAGES = {
       forbiddenDescription: "当前账号不能进入这个后台页面。",
       notFoundTitle: "页面不存在",
       notFoundDescription: "这个地址没有对应页面。",
+      serviceErrorTitle: "系统暂时用不了",
+      serviceErrorDescription: "请过几分钟再试。如果还是不行，请联系管理员。",
     },
   },
   es: {
@@ -1491,6 +1493,9 @@ const MESSAGES = {
       forbiddenDescription: "Esta cuenta no puede entrar a esa pagina administrativa.",
       notFoundTitle: "Pagina no encontrada",
       notFoundDescription: "La direccion no corresponde a ninguna pagina.",
+      serviceErrorTitle: "El sistema no está disponible por el momento",
+      serviceErrorDescription:
+        "Intenta de nuevo en unos minutos. Si el problema continúa, contacta al administrador.",
     },
   },
 };
